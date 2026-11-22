@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev, "feature/**"]
+  pull_request:
+    branches: [main, dev]
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Block tracked secret files
+        run: |
+          bad=$(git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$' || true)
+          bad2=$(git ls-files | grep -Ei 'service-?account.*\.json|firebase-adminsdk.*\.json' || true)
+          if [ -n "$bad$bad2" ]; then echo "Tracked secret files found:"; echo "$bad"; echo "$bad2"; exit 1; fi
+      - name: Required docs exist
+        run: test -f docs/PROGRESS.md && test -f docs/IMPLEMENTATION_PLAN.md && test -f docs/WHITEPAPER_v2.md
+
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: rahbar
+          POSTGRES_PASSWORD: ci-password
+          POSTGRES_DB: rahbar_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U rahbar" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://rahbar:ci-password@localhost:5432/rahbar_test
+      APP_ENV: test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        if: ${{ hashFiles('backend/requirements.txt') != '' }}
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        if: ${{ hashFiles('backend/requirements.txt') != '' }}
+        run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Lint
+        if: ${{ hashFiles('backend/requirements.txt') != '' }}
+        run: ruff check .
+      - name: Test
+        if: ${{ hashFiles('backend/requirements.txt') != '' }}
+        run: pytest -q --cov=app
+      - name: Skipped (no backend yet)
+        if: ${{ hashFiles('backend/requirements.txt') == '' }}
+        run: echo "Backend not scaffolded yet - skipping."
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: ${{ hashFiles('frontend/package.json') != '' }}
+        with:
+          node-version: "lts/*"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        if: ${{ hashFiles('frontend/package.json') != '' }}
+        run: npm ci
+      - name: Lint
+        if: ${{ hashFiles('frontend/package.json') != '' }}
+        run: npm run lint
+      - name: Type check
+        if: ${{ hashFiles('frontend/package.json') != '' }}
+        run: npx tsc --noEmit
+      - name: Test
+        if: ${{ hashFiles('frontend/package.json') != '' }}
+        run: npm test -- --ci
+      - name: Build
+        if: ${{ hashFiles('frontend/package.json') != '' }}
+        run: npm run build
+      - name: Skipped (no frontend yet)
+        if: ${{ hashFiles('frontend/package.json') == '' }}
+        run: echo "Frontend not scaffolded yet - skipping."
