@@ -2,9 +2,9 @@
 
 | Item | Value |
 |---|---|
-| Plan version | **1.0** |
-| Last updated | 22 November 2026 |
-| Governs | Rāhbar Technical Whitepaper **v2.0** (RHBR-FYP-01) — Release 1 (Gold Vertical Slice) |
+| Plan version | **1.2** |
+| Last updated | 24 November 2026 |
+| Governs | Rāhbar Technical Whitepaper **v2.1** (RHBR-FYP-01) — Release 1 (Gold Vertical Slice). Companion record: `docs/ARCHITECTURAL_ALIGNMENT_RECORD.md` v1.1 |
 | Save in repo as | `docs/IMPLEMENTATION_PLAN.md` |
 | Precedence | Whitepaper v2.0 defines **what** to build. This plan defines **how** we build it and the rules that must never be broken. If they conflict, stop and ask the Architect (Claude). |
 
@@ -30,6 +30,35 @@
 | **Kiro (IDE agent)** | Writes code, tests, migrations, scripts, docs, CI; runs commands in the workspace; reports honestly including failures. | Invents requirements; changes scope; edits files outside the step; hides errors; hardcodes secrets. |
 | **Operator (you, moderator)** | Does the **manual tasks** in Section 3 (accounts, keys, installs, clicking through the app), runs verification commands, pastes outputs, makes Git commits with the right account. | Pastes API keys or secrets into chat; skips verification; lets Kiro move to the next step on its own. |
 
+**Two-developer rules (added v1.1).** Two humans now work in the repo. (1) Each step branch has exactly one owner, named in `PROGRESS.md`; the owner commits from their own account. (2) Before starting a branch: `git checkout dev`, `git pull`, then branch. Before opening the PR: rebase on the latest `dev` and re-run the verification commands. (3) `PROGRESS.md` is edited only by the owner of the step being closed, inside that step's PR; on a conflict keep both log entries. (4) Two people never work on the same step at the same time.
+
+### 1.1 Three GitHub accounts, one machine (added v1.2)
+The three team accounts commit from the Operator's machine. To keep this cheap and safe: **one step = one account**; never switch accounts inside a step. At the start of each step the Operator runs, for that step's owner account:
+```
+git config user.name "<owner name>"
+git config user.email "<verified email of that GitHub account>"
+git remote set-url origin https://<owner-github-username>@github.com/emandilshad9-cyber/rahbar-platform.git
+```
+Git Credential Manager remembers one login per username, so each account signs in once and is not asked again. All three accounts must be repo collaborators and the commit email must be a verified email on that account (otherwise GitHub will not credit the commit). The pull request must be **opened by the owner account** (use a separate browser profile): Squash and merge gives the squashed commit to the PR opener. Before every commit check `git config user.email`.
+
+| Step | Owner (account) | Area |
+|---|---|---|
+| 1.2 Backend core | Backend-1 | backend |
+| 1.3 Models and migration | Frontend account | database |
+| 1.4 Auth | Backend-2 | backend |
+| 1.5 Profile | Backend-1 | backend |
+| 1.6, 1.7 Frontend skeleton, onboarding | Frontend account | frontend |
+| 2.1 Gold math | Backend-2 | backend |
+| 2.2 Gold price, history seed and loader | Backend-2 | backend + database |
+| 2.3 Portfolio | Backend-2 | backend |
+| 2.4 Dashboard UI | Frontend account | frontend |
+| 2.5 Corpus and ingestion | Backend-1 | database (vector) |
+| 2.6 Chat backend | Backend-1 | backend |
+| 2.7 Chat UI | Frontend account | frontend |
+| 2.8 Hardening | Backend-1 | all |
+
+The table may be changed by the team; the rule is only that each step has one owner recorded in `PROGRESS.md`.
+
 **Claude's honest limit:** Claude cannot see your repo or run your code. Claude's audit is only as good as the **evidence** you paste (Section 4.3). Missing evidence = step not approved.
 
 ---
@@ -42,7 +71,7 @@
 | Gold model | Benchmark instrument like a stock. 999 fine (24K) reference. No purity input. Units: TOLA / GRAM / TEN_GRAM. |
 | Gold PKR formula | `pkr_per_gram = usd_per_oz × usd_pkr ÷ 31.1034768`; `tola = ×11.6638038`; `10g = ×10`. Labelled **indicative**. |
 | Prices vs. vectors | Prices in PostgreSQL; ChromaDB holds Shariah text only. LLM never calculates. |
-| Backend | Python 3.11+, FastAPI, Pydantic v2 + pydantic-settings, **sync** SQLAlchemy 2.x + psycopg3, Alembic, httpx. |
+| Backend | **Python 3.12** (pinned, ADR-008; never 3.13), FastAPI, Pydantic v2 + pydantic-settings, **sync** SQLAlchemy 2.x + psycopg3, Alembic, httpx. |
 | Frontend | Next.js App Router, React, TypeScript `strict`, Tailwind, Zod, react-hook-form, TanStack Query, Recharts. |
 | Auth | Firebase Authentication; backend verifies ID token with firebase-admin; role from PostgreSQL. No auth bypass flag. |
 | LLM | Gemini behind `LLMAdapter` (model id from env). |
@@ -50,7 +79,10 @@
 | Cache | `CacheInterface` — in-memory TTL now, Redis in Release 3. |
 | LangChain | Text splitters only. |
 | Chat language | English (multilingual embeddings keep Urdu possible later). |
-| Branching | `main` ← `dev` ← `feature/NN-short-name`. PR per task. |
+| Branching | `main` ← `dev` ← `feature/NN-short-name`. PR per task, **Squash and merge** into `dev`; `dev` → `main` uses a merge commit (never squash). |
+| Layering | Five layers (Alignment Record §4.1): routers → schemas/errors → services/adapters → repositories → models/core. No success-response envelope; only the error body is uniform (ADR-009). |
+| Code hygiene | No `print()` / `console.log`, no commented-out code; Ruff `T20`, `ERA`, `DTZ`, `S`, `ANN`; ESLint `no-console`. See §5.9. |
+| Purchase date | "Not in the future" is judged on the current date in Asia/Karachi. |
 | CI file | `.github/workflows/ci.yml`. Data folder `data-pipeline/`. |
 | Money | `Decimal` / `NUMERIC`; JSON money values are **strings**. |
 | Citations | Built server-side from retrieved metadata, never from LLM text. |
@@ -66,7 +98,7 @@ Everything not on this list is done by Claude/Kiro.
 | # | Task | Details | Needed by |
 |---|---|---|---|
 | M0 | **Tell Claude your OS** | Windows / macOS / Linux. Commands are given in matching form. Default assumed: Windows 10/11 + PowerShell. | Step 1.1 |
-| M1 | **Install tools** | Git, Python 3.11 or 3.12, Node.js LTS, Docker Desktop, Kiro IDE. Free disk ≥ 5 GB (embedding model + node_modules + Docker image). | Step 1.1 |
+| M1 | **Install tools** | Git, Python **3.12** (create the venv with `py -3.12`), Node.js LTS, Docker Desktop, Kiro IDE. Free disk ≥ 5 GB (embedding model + node_modules + Docker image). | Step 1.1 |
 | M2 | **GitHub repo** | Create `rahbar-platform`. Add the 3 members as collaborators. Create branch `dev`. Protect `main` (require PR + passing CI). | Step 1.1 |
 | M3 | **Each member's Git identity** | On *their own machine*: `git config user.name` / `user.email` matching their GitHub account. Clone the repo. | Step 1.1 |
 | M4 | **Firebase project** | console.firebase.google.com → new project → Authentication → enable **Email/Password** → add a Web App → copy the web config values (public). Project settings → Service accounts → generate private key JSON (**secret**; store outside Git; path goes in `.env`). | Step 1.4 |
@@ -162,7 +194,8 @@ git log -1 --oneline
 
 ### 5.1 Backend architecture
 - Layers: `routers/` (HTTP + DI only) → `services/` (logic, orchestration, calculations, fallbacks) → `repositories/` (SQLAlchemy, ChromaDB, cache) with `models/` (ORM) and `schemas/` (Pydantic v2 DTOs).
-- A router imports services only. A service imports repositories and adapters only. Repositories never import services.
+- Allowed imports: a router imports services, schemas and core (it gets the DB session only through a dependency and never queries). A service imports other services, repositories, adapters, schemas and core. A repository imports models and core and never imports services or HTTP objects. Schemas import nothing from models, services or repositories.
+- Success responses are plain DTOs (Whitepaper §7). Only errors share one envelope.
 - External providers only through `services/adapters/*` interfaces; selected by env; every adapter has a Mock.
 - Endpoints are `def` (sync). Outbound HTTP via `httpx` with explicit timeouts. No blocking calls inside `async def`.
 - One error body shape everywhere (Whitepaper §7.1). Global exception handlers. A 500 never leaks internals.
@@ -201,7 +234,7 @@ git log -1 --oneline
 - All external adapters mocked in automated tests; fixtures come from **real captured responses** (secrets removed). One manual live check per adapter at its step.
 - Required cases per endpoint: success, validation error, unauthenticated (401), other-user access (404), pagination bounds, error-body shape.
 - Required cases per calculation: zero, boundary, very large, very small, rounding, null/absent inputs.
-- Coverage gates: 100 % branch on calculation modules (`gold_math`, profile math, portfolio math, prompt builder, guard rules); ≥ 85 % on `services/`.
+- Coverage gates: 100 % branch on calculation modules (`gold_math`, profile math, portfolio math, prompt builder, guard rules); ≥ 85 % on `services/`. Enforced by commands, not by reading reports: `pytest --cov-branch --cov=<calculation modules> --cov-fail-under=100` and `pytest --cov-branch --cov=app/services --cov-fail-under=85`; both run in CI from Step 1.5 onward.
 - Bug fix rule: **write the failing regression test first**, then fix, then run the whole suite.
 - Flaky tests are bugs. Fix or delete-with-reason; never skip silently.
 
@@ -215,12 +248,20 @@ git log -1 --oneline
 - A step without its doc updates is **not done**.
 
 ### 5.8 Git rules
-- One task = one branch `feature/NN-short-name` from `dev`; PR into `dev`; CI must pass; squash-merge with a clear message.
+- One task = one branch `feature/NN-short-name` from `dev`; PR into `dev`; CI must pass; **Squash and merge** with a clear message. `dev` → `main` release PRs use a regular merge commit. Never commit directly to `dev` or `main` (documented exceptions only).
+- Branch protection on `main` is enabled if the GitHub plan allows; otherwise this rule is enforced by discipline and logged as a Known Issue.
 - Conventional commit prefixes: `feat:`, `fix:`, `test:`, `docs:`, `chore:`, `refactor:`.
 - Never commit: `.env*` (except `.env.example`), service-account JSON, `node_modules`, `.venv`, `chroma` data directory, build output.
 - The member who did the task commits it from their own account. Releases tagged on `main` (`v0.1-r1`).
 
 ---
+
+### 5.9 Code hygiene (added v1.1)
+- No `print()` in backend code or tests, no `console.log` in frontend code; runtime output goes through `core/logging.py` (structured JSON, secrets and financial values redacted). `data-pipeline/` scripts also use logging.
+- No commented-out code (Ruff `ERA`). Narrating comments are rejected in review (not machine-enforced). Docstrings only for module contracts and fixed domain constants.
+- Ruff rule set: `E, F, I, B, UP, S, T20, ERA, DTZ, ANN`; `assert` allowed and `ANN` relaxed in tests; Alembic revision files exempt from `ERA`/`S`. Formatter: `ruff format`.
+- `request_id` is taken from `X-Request-ID` only if it is a valid UUID; otherwise generated.
+- Secret settings use `SecretStr`. `DATABASE_URL` must be PostgreSQL. `.env.example` keys must equal `Settings` fields (tested).
 
 ## 6. KIRO STEERING FILES (created in Step 1.1 under `.kiro/steering/`)
 
@@ -232,7 +273,7 @@ Kiro reads these automatically. Keep them short and exact. Claude supplies the f
 
 **`structure.md`** — Folder blueprint (Whitepaper §4), layering rules (Section 5.1), naming conventions.
 
-**`quality.md`** — Sections 5.3–5.8 condensed, Definition of Done (Section 8), STEP REPORT format (Section 4.3), and the line: *"If a requirement is ambiguous, stop and ask; never guess."*
+**`quality.md`** — Sections 5.3–5.9 condensed, Definition of Done (Section 8), STEP REPORT format (Section 4.3), and the line: *"If a requirement is ambiguous, stop and ask; never guess."*
 
 ---
 
@@ -247,11 +288,12 @@ Each step: branch, deliverables, **acceptance criteria (AC)**. Every step also n
 - AC: repo tree matches Whitepaper §4; CI green on a PR; no secrets tracked (`git ls-files | grep -i env` shows only `.env.example`).
 
 **Step 1.2 — Backend skeleton** · `feature/02-backend-core`
-- Deliver: `core/config.py` (pydantic-settings, fail-fast), `core/logging.py`, `core/errors.py` (error body + handlers), request-id middleware, `GET /health`, `GET /health/ready`, DB session factory, `docker-compose.yml` (PostgreSQL), Alembic init, pytest harness with PostgreSQL fixture, `requirements*.txt`, `pyproject.toml` (ruff, pytest), CORS from env.
-- AC: server starts; `/health` 200; `/health/ready` 200 with DB up and 503 with DB down (tested); missing env var → clear startup error (tested); error body shape tested; `ruff` and `pytest` clean.
+- Deliver: `core/config.py` (pydantic-settings, fail-fast, field names exactly Whitepaper Appendix A, `SecretStr` for keys, PostgreSQL-only `DATABASE_URL`, `CORS_ORIGINS` parsed from comma-separated or JSON), `core/logging.py`, `core/errors.py` (error body + handlers for validation, HTTP, framework and unhandled errors incl. 404/405/413), request-id middleware, `GET /health`, `GET /health/ready` (pluggable checks; database only for now), `core/database.py` (sync session factory) and the session dependency, `docker-compose.yml` (`postgres:16-alpine`), Alembic init, pytest harness with PostgreSQL fixture, `requirements*.txt`, `pyproject.toml` (ruff rules per §5.9, pytest, coverage with `branch = true`), CORS from env, `backend/.env.example` aligned 1:1 with `Settings`, `ci.yml` upgraded (Python 3.12, PostgreSQL service, `ruff check`, `ruff format --check`, `alembic upgrade head`, `pytest` with coverage), ADR-008 (Python 3.12) and ADR-009 (layering, no success envelope).
+- Not in this step: any model, auth, or vector-store check.
+- AC: server starts; `/health` 200; `/health/ready` 200 with DB up and 503 with DB down (tested); missing env var → clear startup error (tested); error body shape tested; `ruff check`, `ruff format --check` and `pytest` clean; `test_env_example_matches_settings` passes; CI green on a PostgreSQL service container.
 
 **Step 1.3 — ORM models & first migration** · `feature/03-models`
-- Deliver: models + migration for `users`, `financial_profiles`, `portfolio_holdings`, `gold_price_history`, `chat_sessions`, `chat_messages` exactly per Whitepaper §10 (all enums, CHECKs, indexes); repositories for each with CRUD used later.
+- Deliver: models + migration for `users`, `financial_profiles`, `portfolio_holdings`, `gold_price_history`, `chat_sessions`, `chat_messages` exactly per Whitepaper §10 v2.1 (all enums, CHECKs incl. upper bounds, indexes; `portfolio_holdings` with `entered_quantity`, `entered_price_pkr` and NUMERIC(18,8) canonical columns); repositories for each with CRUD used later; CI gains `alembic downgrade base` then `upgrade head`.
 - AC: `alembic upgrade head` and `downgrade base` both clean; CHECK constraints reject bad data (tested); cascade delete tested; repository tests pass.
 
 **Step 1.4 — Authentication** · `feature/04-auth`
@@ -263,7 +305,7 @@ Each step: branch, deliverables, **acceptance criteria (AC)**. Every step also n
 - AC: all boundary values tested (income 0 rejected, expenses 0 → ratio null, negative surplus flagged, dependents 0/20/21, huge values, Decimal rounding); 100 % branch coverage on profile math; 409 on duplicate POST; PUT replaces; isolation tested.
 
 **Step 1.6 — Frontend skeleton** · `feature/06-frontend-core`
-- Deliver: Next.js strict TS, Tailwind, lint, Jest + RTL, `lib/firebase.ts`, `lib/api-client.ts` (token interceptor, error mapping, Zod parsing), generated API types script (`npm run gen:types`) + CI freshness check, login/register screens, auth context, route guards (unauthenticated → `/login`; no profile → `/onboarding`).
+- Deliver: Next.js strict TS, Tailwind, lint (incl. ESLint `no-console`), Jest + RTL, `lib/firebase.ts`, `lib/api-client.ts` (token interceptor, error mapping, Zod parsing), generated API types script (`npm run gen:types`) + CI freshness check, login/register screens, auth context, route guards (unauthenticated → `/login`; no profile → `/onboarding`).
 - AC: `tsc --noEmit`, lint, tests, build all clean; login with a real Firebase test user works and `/auth/sync` is called; 401 handling signs out (tested); guards tested.
 
 **Step 1.7 — Onboarding wizard & profile settings** · `feature/07-onboarding-ui`
@@ -282,7 +324,7 @@ Each step: branch, deliverables, **acceptance criteria (AC)**. Every step also n
 - AC: every failure mode tested (timeout, 429, 5xx, malformed JSON, empty body, provider returns zero/negative); each rung of the fallback chain demonstrated by test; API never 500 on provider failure; manual live call succeeds once with the real key; seed CSV validated (no gaps > 7 days flagged, no non-positive values, sorted, unique dates) by a data-quality test.
 
 **Step 2.3 — Portfolio service** · `feature/10-portfolio`
-- Deliver: `portfolio_service.py` (P/L math per Whitepaper §5.6), `POST/GET /portfolio/holdings`, `GET /portfolio/summary`, `DELETE /portfolio/holdings/{id}`; `PRICE_DEVIATION` warning.
+- Deliver: `portfolio_service.py` (P/L math per Whitepaper §5.6 v2.1: invested = entered price × entered quantity; "future date" judged in Asia/Karachi with an injectable clock; no `PRICE_DEVIATION` when no benchmark row exists), `POST/GET /portfolio/holdings`, `GET /portfolio/summary`, `DELETE /portfolio/holdings/{id}`; `PRICE_DEVIATION` warning.
 - AC: 100 % branch coverage on math; unit conversion round-trips; empty portfolio returns zeros/nulls without error; stale-price metadata propagated; deletion returns updated summary; other-user holding → 404; limits (quantity, future date) enforced.
 
 **Step 2.4 — Dashboard UI** · `feature/11-dashboard-ui`
@@ -338,28 +380,7 @@ Any new idea or scope change: operator says `CHANGE REQUEST: …`. Claude assess
 ## 9. DOCUMENT TEMPLATES
 
 ### 9.1 `docs/PROGRESS.md`
-```
-# Progress
-Last updated: <date> | Last verified commit: <hash> | Plan v<x> | Whitepaper v<y>
-
-## Phase checklist
-- [ ] 1.1 ... (one line per step; [x] only when DONE)
-
-## Current step
-<ID — status: in progress / awaiting verification / blocked>
-
-## Known issues
-| ID | Severity | Description | Owner | Plan |
-
-## Decisions pending
-<none | list>
-
-## Exact next step
-<what to do next, one paragraph>
-
-## Environment notes
-<OS, versions, anything needed to resume>
-```
+The structure of the live `docs/PROGRESS.md` (v1.3) is the template: header table (version, last updated, governing documents, current step, last verified commit, repository); §0 handoff instructions; §1 snapshot; §2 working model; §3 environment and repository facts; §4 document register; §5 master step tracker; §6 step log (append-only); §7 audit findings register; §8 decisions log; §9 manual tasks tracker; §10 known issues, risks and change requests; §11 state-check commands; §12 exact next step; §13 maintenance rules; §14 glossary; §15 change log.
 
 ### 9.2 ADR entry (`docs/ARCHITECTURE_DECISIONS.md`)
 ```
@@ -384,6 +405,7 @@ Run one command per line (works in Windows PowerShell 5 and later, macOS, Linux)
 **Backend** (from `backend/`; activate venv first — Windows: `.venv\Scripts\Activate.ps1`; macOS/Linux: `source .venv/bin/activate`):
 ```
 ruff check .
+ruff format --check .
 pytest -q --cov=app --cov-report=term-missing
 alembic upgrade head
 alembic downgrade base
@@ -418,7 +440,7 @@ npm audit
 
 ## 11. SESSION HANDOFF PROTOCOL (new chat or context lost)
 
-1. Open a new Claude chat and attach: `IMPLEMENTATION_PLAN.md`, `WHITEPAPER_v2.md` (or the PDF), and the current `docs/PROGRESS.md`.
+1. Open a new Claude chat and attach: `IMPLEMENTATION_PLAN.md`, `WHITEPAPER_v2.md` (or the PDF once regenerated to v2.1), `ARCHITECTURAL_ALIGNMENT_RECORD.md` and the current `docs/PROGRESS.md`.
 2. Paste this message:
    > "Resume as the Rāhbar Architect/QA Gatekeeper. Read the attached plan, whitepaper and PROGRESS.md. Tell me the current step, last verified commit and the exact next action. Do not start anything before confirming."
 3. Claude confirms state; if `PROGRESS.md` and your memory differ, ask Kiro to run `git log --oneline -15` and `git status` and paste them.
@@ -485,3 +507,5 @@ npm audit
 | Plan version | Date | Change | Requested by |
 |---|---|---|---|
 | 1.0 | 22 Nov 2026 | Initial plan aligned to Whitepaper v2.0 (Release 1 Gold Vertical Slice). | Operator |
+| 1.1 | 24 Nov 2026 | Aligned to Whitepaper v2.1 and Alignment Record v1.1: Python 3.12 pinned; layering clarified, no success envelope; hygiene rules §5.9; enforced coverage commands; squash/merge rules and two-developer rules; Step 1.2, 1.3, 1.5, 1.6 deliverables updated; PROGRESS template replaced by pointer to live file (closes C-001, C-002). | Operator |
+| 1.2 | 24 Nov 2026 | Added §1.1 (three accounts on one machine, step owners, Squash-merge authorship rule). Decisions closed: `mypy` not added now; FX provider deferred to Step 2.2; `main` protection attempted, otherwise discipline. | Operator |

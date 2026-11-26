@@ -1,13 +1,13 @@
-# Rāhbar Technical Whitepaper v2.0 (RHBR-FYP-01) - Markdown edition for Kiro
+# Rāhbar Technical Whitepaper v2.1 (RHBR-FYP-01) - Markdown edition for Kiro
 
-This file is the machine-readable twin of Rahbar_Technical_Whitepaper_v2.pdf. Content is identical. If they ever differ, the PDF is regenerated from the same source; report the difference to the Architect.
+This file is the machine-readable edition of the whitepaper. Version 2.1 supersedes the v2.0 PDF; until the PDF is regenerated from this text, this markdown file is authoritative (change list: Section 0.1).
 
 | Attribute | Specification Detail |
 |---|---|
 | Project Reference | RHBR-FYP-01 / Department of Computer Science, COMSATS University Islamabad, Abbottabad Campus |
 | Development Team | Eman Dilshad (Group Leader, FA23-BCS-017), Amna Lodhi (FA23-BCS-011), Aleena Hafeez (FA23-BCS-009) |
 | Academic Supervisor | Dr. Ahmad Saeed Khattak |
-| Document Version | 2.0 (supersedes v1.0). Date: 22 November 2026 |
+| Document Version | 2.1 (supersedes v2.0 and v1.0). Date: 24 November 2026 |
 | Build Baseline | Release 1 = Gold Vertical Slice (approximately 30% of the full system): onboarding profile, Gold RAG advisory, live and historical gold analytics, portfolio logging and profit/loss dashboard |
 | Primary Domains | Artificial Intelligence, Large Language Models, Retrieval-Augmented Generation, FinTech, Islamic Finance |
 | Document Purpose | Single source of truth for AI-assisted implementation (Kiro), architecture review and system evaluation. Where this document and any other file disagree, this document wins, and the disagreement must be logged in docs/ARCHITECTURE_DECISIONS.md. |
@@ -39,6 +39,23 @@ Version 2.0 keeps the product vision of v1.0 unchanged. It removes contradiction
 | C18 | Zero-warning rule in the kickstarter is not enforceable. | Zero errors, lint clean, all tests passing. Remaining warnings are listed under Known Issues with an owner. |
 | C19 | Three Git identities on one machine invite mistakes; layer-based branches conflict with vertical slices. | Task branches, authored by the member who did the work, merged by pull request. |
 | C20 | AAOIFI source policy undefined (the standards are copyrighted publications). | Source and review policy defined in Section 12. Corpus is paraphrased, cited by standard and section, and reviewed by a qualified person before release. |
+
+## 0.1 WHAT CHANGED IN VERSION 2.1 (24 November 2026)
+
+Version 2.1 folds the corrections of `ARCHITECTURAL_ALIGNMENT_RECORD.md` v1.1 into the specification and fixes gaps found while auditing it. Product scope is unchanged. Every row is binding.
+
+| ID | Problem found | Resolution in v2.1 |
+|---|---|---|
+| C21 | Python "3.11+" in the spec, 3.11 in CI, 3.13 on a dev machine (finding F-010). | Python 3.12 is pinned everywhere: local venv, CI, docs (ADR-008). |
+| C22 | Layer rules were silent on service-to-service imports, DB session injection and schema placement; a "unified response envelope" was proposed. | Clarified in Section 4. No success envelope: success bodies are the plain DTOs of Section 7 (so generated types and Zod stay simple). Only the error body is uniform (ADR-009). |
+| C23 | No error code for unknown method or oversized body although body size is limited. | METHOD_NOT_ALLOWED (405) and PAYLOAD_TOO_LARGE (413) added to Section 7.1. |
+| C24 | Holdings schema stored canonical values at 4 decimals and did not store what the user typed, so invested amount could drift and could not be shown exactly. | entered_quantity and entered_price_pkr added; canonical columns widened to NUMERIC(18,8); invested amount computed from exact decimal math (Sections 5.6, 10). |
+| C25 | "purchase_date not in the future" did not say whose today (Pakistan is UTC+5). | "Today" is the current date in Asia/Karachi (Section 5.6). |
+| C26 | No automated rule against print(), console.log or commented-out code. | Section 13.5 (ruff rules T20, ERA, DTZ, S, ANN; ESLint no-console). |
+| C27 | Coverage gates (100% / 85%) had no enforcement mechanism. | Section 13.5: dedicated coverage commands with fail-under thresholds. |
+| C28 | /health/ready must check the vector store, which does not exist until Step 2.5. | Readiness uses pluggable checks; the vector check is registered in Step 2.5. |
+| C29 | Version pinning was assigned to Step 1.1, which only scaffolds. | Pin versions when each app is scaffolded: Step 1.2 backend, Step 1.6 frontend. |
+| C30 | CI skeleton had no database and no migration check. | Section 13.4: PostgreSQL service, ruff check and format, alembic upgrade, downgrade and upgrade, pytest with coverage. |
 
 
 # 1. EXECUTIVE SUMMARY AND PROBLEM CONTEXT
@@ -73,14 +90,14 @@ Gold is treated as a **benchmark instrument**, exactly like a stock ticker. The 
 
 # 3. LOCKED TECHNOLOGY STACK AND DECISIONS
 
-External commercial vendors sit behind adapter interfaces and are selected through environment variables. Exact package versions are pinned at scaffolding time (Phase 1, Step 1.1) after checking each project's current stable release, and recorded in docs/ARCHITECTURE_DECISIONS.md.
+External commercial vendors sit behind adapter interfaces and are selected through environment variables. Exact package versions are pinned when each app is scaffolded (Step 1.2 for the backend, Step 1.6 for the frontend) after checking each project's current stable release, and recorded in docs/ARCHITECTURE_DECISIONS.md.
 
 | Layer | Locked choice | Justification and rules |
 |---|---|---|
 | Frontend | Next.js (App Router), React, TypeScript strict, Tailwind CSS | Zero any types. Route guards. Server state via TanStack Query. Forms via react-hook-form with Zod resolver. |
 | Charts | Recharts | Line chart for gold history in R1. Allocation pie chart when a second asset class exists (R2). |
 | Client validation | Zod | Every form and every API response parsed at the boundary. |
-| Backend | Python 3.11+, FastAPI, Pydantic v2, pydantic-settings | Synchronous SQLAlchemy sessions with def endpoints and httpx with explicit timeouts. Chosen over async SQLAlchemy to remove an entire class of event-loop and greenlet defects; throughput is ample for this scale. |
+| Backend | Python 3.12 (pinned, ADR-008), FastAPI, Pydantic v2, pydantic-settings | Synchronous SQLAlchemy sessions with def endpoints and httpx with explicit timeouts. Chosen over async SQLAlchemy to remove an entire class of event-loop and greenlet defects; throughput is ample for this scale. |
 | Relational DB | PostgreSQL 15+, SQLAlchemy 2.x, Alembic, psycopg 3 | Migrations are mandatory and reviewed. Tests run against real PostgreSQL, never SQLite. |
 | Vector DB | ChromaDB (persistent client) accessed only through a repository | Collection shariah_corpus in R1; market_datasets added in R2. Collection metadata stores the embedding model name. |
 | Embeddings | Local sentence-transformers model paraphrase-multilingual-MiniLM-L12-v2 behind EmbeddingAdapter | Free, offline, supports Urdu for later. Ingest and query must use the same model; the app refuses to start on a mismatch. An API-based adapter can replace it for low-memory hosts. |
@@ -109,7 +126,7 @@ rahbar-platform/
 │   ├── app/
 │   │   ├── api/v1/ dependencies.py, routers/ (health, auth, profile, chat,
 │   │   │                                      portfolio, market [, admin R3])
-│   │   ├── core/   config.py security.py cache.py logging.py errors.py rate_limit.py
+│   │   ├── core/   config.py security.py cache.py logging.py errors.py database.py rate_limit.py
 │   │   ├── models/ schemas/ repositories/
 │   │   ├── services/
 │   │   │   ├── adapters/   (llm, embedding, gold_price, fx, [stock, macro R2])
@@ -130,6 +147,8 @@ rahbar-platform/
 ```
 
 Backend layering is strict. Routers handle HTTP and dependency injection only. Services hold business logic, orchestration, calculations and fallback handling. Repositories hold every SQLAlchemy, ChromaDB and cache access. A router never touches a repository and a service never builds an HTTP response.
+
+Layering clarifications (ADR-009). Allowed imports, top to bottom: routers import services, schemas and core; services import other services, repositories, adapters, schemas and core; repositories import models and core and never import services or HTTP objects; schemas import nothing from models, services or repositories. Routers obtain the database session only through a dependency (core/database.py provides the session factory) and pass it down; they never run queries. Success responses are the plain DTOs of Section 7 with no wrapper object; the only uniform envelope is the error body of Section 7.1.
 
 
 # 5. DETAILED FUNCTIONAL MODULES
@@ -226,7 +245,9 @@ portfolio_weight_pct  = holding_current_value / total_portfolio_value * 100
 
 **Rounding and precision.** Calculations use full Decimal precision. Totals are the sum of unrounded per-holding values, rounded once at presentation (ROUND_HALF_UP, 2 decimals). Money is returned in JSON as strings.
 
-**Validation.** quantity greater than 0 and at most 100,000 grams; price greater than 0; purchase_date not in the future. If the entered price deviates by more than 25 percent from the benchmark on that date the API still saves it but returns a warning code PRICE_DEVIATION so the UI can ask the user to double-check. Deleting a holding returns the updated portfolio summary.
+**Validation.** quantity greater than 0 and at most 100,000 grams; price greater than 0; purchase_date not in the future, where today means the current date in Asia/Karachi (the server computes it with an injectable clock so tests are deterministic). If the entered price deviates by more than 25 percent from the benchmark on that date the API still saves it but returns a warning code PRICE_DEVIATION so the UI can ask the user to double-check. The PRICE_DEVIATION check is skipped (no warning) when no benchmark row exists on or before the purchase date. Deleting a holding returns the updated portfolio summary.
+
+Storage and precision. The row stores what the user entered (entered_quantity, entered_price_pkr, entered_unit) and the canonical values (quantity in grams, buy_price_pkr per gram) with 8 decimals. total_invested is computed as entered_price_pkr * entered_quantity, which equals buy_price_per_gram * quantity_grams mathematically, so a purchase of 2 tola at 400,000 PKR per tola shows exactly 800,000.00 invested. Current value uses canonical grams. Rounding happens once at presentation.
 
 **Dashboard (R1).** Gold price card (PKR per tola and per 10 grams, change windows, Last Updated), gold history line chart with range selector, KPI blocks (Total Invested, Current Valuation, Net Profit/Loss in PKR and percent), Add Investment modal and a holdings table. Profit and loss use neutral typographic indicators (explicit plus or minus sign and the words Profit or Loss) and do not rely on colour alone.
 
@@ -288,12 +309,12 @@ All endpoints are prefixed /api/v1 and exchange JSON. Unless marked public, they
              "request_id": "uuid" } }
 ```
 
-Codes: VALIDATION_ERROR (422), UNAUTHENTICATED (401), FORBIDDEN (403), PROFILE_REQUIRED (403), NOT_FOUND (404), PROFILE_EXISTS (409), RATE_LIMITED (429, with Retry-After), PRICE_UNAVAILABLE (503), INTERNAL_ERROR (500, generic message, details logged server-side only).
+Codes: VALIDATION_ERROR (422), UNAUTHENTICATED (401), FORBIDDEN (403), PROFILE_REQUIRED (403), NOT_FOUND (404), PROFILE_EXISTS (409), RATE_LIMITED (429, with Retry-After), PRICE_UNAVAILABLE (503), METHOD_NOT_ALLOWED (405), PAYLOAD_TOO_LARGE (413), INTERNAL_ERROR (500, generic message, details logged server-side only). Framework errors (unknown route, wrong method, malformed JSON, oversized body) are converted to this same body. A client-supplied X-Request-ID is accepted only if it is a valid UUID; otherwise the server generates one.
 
 | Method | Endpoint | Access | Contract | Rel. |
 |---|---|---|---|---|
 | GET | /health | Public | Liveness: {status: ok}. | R1 |
-| GET | /health/ready | Public | Checks database and vector store; 503 if not ready. | R1 |
+| GET | /health/ready | Public | Runs readiness checks (database from Step 1.2, vector store registered from Step 2.5); 503 if any registered check fails. | R1 |
 | POST | /auth/sync | Auth | Verifies token, upserts user. Returns {user_id, email, role, has_profile}. | R1 |
 | GET | /profile | Auth | Saved profile plus {investable_surplus, recommended_emergency_reserve, emergency_ratio, liquidity_priority}. 404 NOT_FOUND if none. | R1 |
 | POST | /profile | Auth | Creates profile from {monthly_income, monthly_expenses, dependents, existing_savings, risk_tolerance, horizon}. 409 PROFILE_EXISTS if present. | R1 |
@@ -347,8 +368,8 @@ Conventions: UUID primary keys generated by the application, TIMESTAMPTZ stored 
 | Table | Columns and constraints | Notes and indexes |
 |---|---|---|
 | users | id UUID PK; auth_uid VARCHAR UNIQUE NOT NULL; email VARCHAR UNIQUE; full_name VARCHAR; role ENUM(USER, ADMIN) DEFAULT USER; created_at TIMESTAMPTZ | Index on auth_uid. |
-| financial_profiles | id UUID PK; user_id UUID FK UNIQUE; monthly_income NUMERIC(12,2) CHECK > 0; monthly_expenses NUMERIC(12,2) CHECK >= 0; dependents INT CHECK 0..20; existing_savings NUMERIC(14,2) CHECK >= 0; risk_tolerance ENUM; horizon ENUM; updated_at | One-to-one with users. |
-| portfolio_holdings | id UUID PK; user_id UUID FK; asset_class ENUM(GOLD, STOCK, PROPERTY, BUSINESS); asset_symbol VARCHAR; asset_name VARCHAR; quantity NUMERIC(14,4) CHECK > 0 (grams for GOLD); buy_price_pkr NUMERIC(14,4) CHECK > 0 (PKR per canonical unit); entered_unit ENUM(TOLA, GRAM, TEN_GRAM, UNIT); purchase_date DATE; created_at | Index on user_id. |
+| financial_profiles | id UUID PK; user_id UUID FK UNIQUE; monthly_income NUMERIC(12,2) CHECK > 0 AND <= 100000000; monthly_expenses NUMERIC(12,2) CHECK >= 0 AND <= 100000000; dependents INT CHECK 0..20; existing_savings NUMERIC(14,2) CHECK >= 0 AND <= 10000000000; risk_tolerance ENUM; horizon ENUM; updated_at | One-to-one with users. |
+| portfolio_holdings | id UUID PK; user_id UUID FK; asset_class ENUM(GOLD, STOCK, PROPERTY, BUSINESS); asset_symbol VARCHAR; asset_name VARCHAR; quantity NUMERIC(18,8) CHECK > 0 (canonical: grams for GOLD); buy_price_pkr NUMERIC(18,8) CHECK > 0 (PKR per canonical unit); entered_quantity NUMERIC(18,8) CHECK > 0; entered_price_pkr NUMERIC(18,8) CHECK > 0 (per entered unit); entered_unit ENUM(TOLA, GRAM, TEN_GRAM, UNIT); purchase_date DATE; created_at | Index on user_id. |
 | gold_price_history | id UUID PK; price_date DATE UNIQUE NOT NULL; usd_per_oz NUMERIC(12,4); usd_pkr NUMERIC(10,4); pkr_per_gram NUMERIC(14,4) NOT NULL; source ENUM(SEED, LIVE_API, MANUAL); created_at | Index on price_date DESC. Derived per-tola values computed in code. |
 | chat_sessions | id UUID PK; user_id UUID FK; title VARCHAR; created_at; updated_at | Index on (user_id, updated_at DESC). |
 | chat_messages | id UUID PK; session_id UUID FK; sender ENUM(USER, AI); content TEXT; retrieved_sources JSONB; guard_flags JSONB; llm_model VARCHAR; latency_ms INT; feedback_rating SMALLINT NULL (-1 or 1); audit_status ENUM(PENDING, VERIFIED_COMPLIANT, NEEDS_REFINEMENT) DEFAULT PENDING; reviewer_notes TEXT NULL; created_at | Indexes on session_id and audit_status. |
@@ -400,7 +421,7 @@ The sample row is illustrative of format only. Property and business JSON schema
 
 ## 13.1 Security
 
-- No secrets in source control. Environment variables are validated at startup by pydantic-settings; the app refuses to start if a required value is missing. .env files are ignored by Git; .env.example documents every variable.
+- No secrets in source control. Environment variables are validated at startup by pydantic-settings; the app refuses to start if a required value is missing. .env files are ignored by Git; .env.example documents every variable and its keys must equal the Settings fields exactly (enforced by a test). Secret settings (LLM_API_KEY, GOLD_API_KEY, FX_API_KEY) use SecretStr so they never appear in logs or repr. DATABASE_URL must be a PostgreSQL URL (SQLite is rejected). Provider keys are required only when the matching provider is not mock.
 - Parameterised ORM queries only. CORS allows only configured origins. Security headers set. Request body size limited.
 - Prompt-injection defence: length limit, control-character stripping, [USER QUERY] isolation, instruction-hierarchy statement in the system prompt, scope guard in code, and server-built citations.
 - Rate limits on chat (default 20 per minute and 200 per day per user) and on any price-refresh action.
@@ -423,7 +444,7 @@ The sample row is illustrative of format only. Property and business JSON schema
 
 ## 13.3 Definition of Done (applies to every step)
 
-- Builds cleanly: backend starts, ruff clean, tsc --noEmit and npm run build pass.
+- Builds cleanly: backend starts, ruff check and ruff format --check clean, tsc --noEmit and npm run build pass.
 - New logic has tests; the full suite passes locally and in CI.
 - Operator smoke checklist passed and results pasted back.
 - docs/PROGRESS.md, API_CONTRACTS.md, ARCHITECTURE_DECISIONS.md and README.md updated where affected.
@@ -432,7 +453,15 @@ The sample row is illustrative of format only. Property and business JSON schema
 
 ## 13.4 Git and CI/CD
 
-Branches: main (protected, releases only) from dev (integration) from task branches named feature/NN-short-name (for example feature/05-profile-service). Each task is authored by the team member who did the work, from their own account, and merged to dev by pull request after CI passes. Releases are tagged (v0.1-r1). GitHub Actions ci.yml runs on every push and pull request: backend ruff and pytest against a PostgreSQL service container; frontend tsc --noEmit, lint, jest and build; generated API types freshness check.
+Branches: main (protected, releases only) from dev (integration) from task branches named feature/NN-short-name (for example feature/05-profile-service). Each task is authored by the team member who did the work, from their own account, and merged to dev by pull request after CI passes. Releases are tagged (v0.1-r1). GitHub Actions ci.yml runs on every push and pull request with Python 3.12: backend ruff check, ruff format --check, alembic upgrade head, alembic downgrade base then upgrade head (once migrations exist, Step 1.3) and pytest with coverage, all against a postgres:16-alpine service container (docker-compose.yml uses the same image); frontend tsc --noEmit, lint, jest and build; generated API types freshness check. Feature branches enter dev only by Squash and merge. Pull requests from dev to main use a regular merge commit (never squash) so the two branches do not diverge. Branch protection on main is enabled where the GitHub plan allows it; where it does not, the rule is enforced by team discipline and recorded as a Known Issue.
+
+### 13.5 Code hygiene and enforcement standards
+
+- No print() in backend code or tests and no console.log in frontend code. Ruff rules T20 (print) are on for backend and tests; ESLint no-console is on from Step 1.6. Runtime output goes through core/logging.py (structured JSON). Scripts in data-pipeline/ also use logging.
+- No commented-out code (Ruff ERA). Narrating comments are a code-review rule, not machine-enforced. Docstrings are reserved for module contracts and fixed domain constants.
+- Ruff rule set: E, F, I, B, UP, S (assert allowed in tests), T20, ERA, DTZ (no naive datetimes), ANN (not enforced in tests). Alembic revision files are exempt from ERA and S.
+- Coverage gates are enforced by commands, not by reading reports: pytest --cov-branch with --cov-fail-under=100 limited to the calculation modules (gold_math, profile math, portfolio math, prompt_builder, guard rules) and --cov-fail-under=85 for services as a whole.
+- Settings fields must equal Appendix A exactly; `.env.example` is tested against them.
 
 
 # 14. PHASED IMPLEMENTATION AND VERIFICATION ROADMAP
@@ -490,4 +519,4 @@ Release 1 (approximately 30 percent) covers Phases 1 and 2. Phases 3 and 4 follo
 | RATE_LIMIT_CHAT_PER_MINUTE, RATE_LIMIT_CHAT_PER_DAY | Abuse and cost protection |
 | Frontend: NEXT_PUBLIC_API_BASE_URL, NEXT_PUBLIC_FIREBASE_API_KEY, NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN, NEXT_PUBLIC_FIREBASE_PROJECT_ID, NEXT_PUBLIC_FIREBASE_APP_ID | Public client configuration only |
 
-*End of document. Version 2.0 supersedes the v1.0 whitepaper (RHBR-FYP-01).*
+*End of document. Version 2.1 supersedes v2.0 and v1.0 (RHBR-FYP-01).*
