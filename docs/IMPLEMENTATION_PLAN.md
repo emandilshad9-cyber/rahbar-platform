@@ -2,11 +2,11 @@
 
 | Item | Value |
 |---|---|
-| Plan version | **1.2** |
-| Last updated | 24 November 2026 |
-| Governs | Rāhbar Technical Whitepaper **v2.1** (RHBR-FYP-01) — Release 1 (Gold Vertical Slice). Companion record: `docs/ARCHITECTURAL_ALIGNMENT_RECORD.md` v1.1 |
+| Plan version | **1.3** |
+| Last updated | 27 November 2026 |
+| Governs | Rāhbar Technical Whitepaper **v2.2** (RHBR-FYP-01) — Release 1 (Gold Vertical Slice). Companion record: `docs/ARCHITECTURAL_ALIGNMENT_RECORD.md` v1.2 |
 | Save in repo as | `docs/IMPLEMENTATION_PLAN.md` |
-| Precedence | Whitepaper v2.0 defines **what** to build. This plan defines **how** we build it and the rules that must never be broken. If they conflict, stop and ask the Architect (Claude). |
+| Precedence | The Whitepaper (version in the Governs row) defines **what** to build. This plan defines **how** we build it and the rules that must never be broken. If they conflict, stop and ask the Architect (Claude). |
 
 ---
 
@@ -43,7 +43,7 @@ Git Credential Manager remembers one login per username, so each account signs i
 
 | Step | Owner (account) | Area |
 |---|---|---|
-| 1.2 Backend core | Backend-1 | backend |
+| 1.2 Backend core | Backend-1 (done from Amna Lodhi's account `Am-Lodhi`, owner change of 27 Nov 2026, see `PROGRESS.md` F-036) | backend |
 | 1.3 Models and migration | Frontend account | database |
 | 1.4 Auth | Backend-2 | backend |
 | 1.5 Profile | Backend-1 | backend |
@@ -57,9 +57,15 @@ Git Credential Manager remembers one login per username, so each account signs i
 | 2.7 Chat UI | Frontend account | frontend |
 | 2.8 Hardening | Backend-1 | all |
 
-The table may be changed by the team; the rule is only that each step has one owner recorded in `PROGRESS.md`.
+The table may be changed by the team; the rule is only that each step has one owner recorded in `PROGRESS.md`. **Owner changes (added v1.3):** allowed at any time, for example when an account is not yet verified. Record the change in `PROGRESS.md`; the commit author, the `git config` identity, the `origin` URL username and the PR opener must all be the same account for that step. First use: Step 1.2 was done from Amna Lodhi's account (`Am-Lodhi`, `amna78058@gmail.com`) because the Backend-1 account's email verification was delayed.
 
 **Claude's honest limit:** Claude cannot see your repo or run your code. Claude's audit is only as good as the **evidence** you paste (Section 4.3). Missing evidence = step not approved.
+
+### 1.2 Command helper (added v1.3)
+
+The Operator may use another AI (for example Gemini) as a **command and GitHub helper** that walks through commands and clicks. It cannot approve a step, cannot change code and must not give Kiro prompts of its own. Evidence is still the Operator's real pasted output (Section 4.3); approval stays with the Architect (Claude). A helper's summary of an output is not evidence.
+
+---
 
 ---
 
@@ -288,9 +294,9 @@ Each step: branch, deliverables, **acceptance criteria (AC)**. Every step also n
 - AC: repo tree matches Whitepaper §4; CI green on a PR; no secrets tracked (`git ls-files | grep -i env` shows only `.env.example`).
 
 **Step 1.2 — Backend skeleton** · `feature/02-backend-core`
-- Deliver: `core/config.py` (pydantic-settings, fail-fast, field names exactly Whitepaper Appendix A, `SecretStr` for keys, PostgreSQL-only `DATABASE_URL`, `CORS_ORIGINS` parsed from comma-separated or JSON), `core/logging.py`, `core/errors.py` (error body + handlers for validation, HTTP, framework and unhandled errors incl. 404/405/413), request-id middleware, `GET /health`, `GET /health/ready` (pluggable checks; database only for now), `core/database.py` (sync session factory) and the session dependency, `docker-compose.yml` (`postgres:16-alpine`), Alembic init, pytest harness with PostgreSQL fixture, `requirements*.txt`, `pyproject.toml` (ruff rules per §5.9, pytest, coverage with `branch = true`), CORS from env, `backend/.env.example` aligned 1:1 with `Settings`, `ci.yml` upgraded (Python 3.12, PostgreSQL service, `ruff check`, `ruff format --check`, `alembic upgrade head`, `pytest` with coverage), ADR-008 (Python 3.12) and ADR-009 (layering, no success envelope).
+- Deliver: `core/config.py` (pydantic-settings, fail-fast, field names exactly Whitepaper Appendix A, `SecretStr` for keys, PostgreSQL-only `DATABASE_URL`, `CORS_ORIGINS` parsed from comma-separated or JSON), `core/logging.py`, `core/errors.py` (error body + handlers for validation, HTTP, framework and unhandled errors incl. 404/405/413), request-id middleware, `GET /api/v1/health`, `GET /api/v1/health/ready` (pluggable checks; database only for now), `core/database.py` (sync session factory) and the session dependency, `docker-compose.yml` (`postgres:16-alpine`), Alembic init, pytest harness with PostgreSQL fixture, `requirements*.txt`, `pyproject.toml` (ruff rules per §5.9, pytest, coverage with `branch = true`), CORS from env, `backend/.env.example` aligned 1:1 with `Settings`, `ci.yml` upgraded (Python 3.12, PostgreSQL service, `ruff check`, `ruff format --check`, `alembic upgrade head`, `pytest` with coverage), ADR-008 (Python 3.12) and ADR-009 (layering, no success envelope).
 - Not in this step: any model, auth, or vector-store check.
-- AC: server starts; `/health` 200; `/health/ready` 200 with DB up and 503 with DB down (tested); missing env var → clear startup error (tested); error body shape tested; `ruff check`, `ruff format --check` and `pytest` clean; `test_env_example_matches_settings` passes; CI green on a PostgreSQL service container.
+- AC: server starts; `/api/v1/health` 200; `/api/v1/health/ready` 200 with DB up and **503 `SERVICE_UNAVAILABLE` within about 7 s** with DB down (tested against an unreachable URL with the real engine, not with a mocked dependency); missing env var → clear startup error (tested and shown by hand); error body shape tested; `ruff check`, `ruff format --check` and `pytest` clean; `test_env_example_matches_settings` passes; tests that need PostgreSQL carry the marker `db`; CI green on a PostgreSQL service container (all tests, including `db`). A real-server smoke test (Section 10.1) is part of the evidence.
 
 **Step 1.3 — ORM models & first migration** · `feature/03-models`
 - Deliver: models + migration for `users`, `financial_profiles`, `portfolio_holdings`, `gold_price_history`, `chat_sessions`, `chat_messages` exactly per Whitepaper §10 v2.1 (all enums, CHECKs incl. upper bounds, indexes; `portfolio_holdings` with `entered_quantity`, `entered_price_pkr` and NUMERIC(18,8) canonical columns); repositories for each with CRUD used later; CI gains `alembic downgrade base` then `upgrade head`.
@@ -371,6 +377,8 @@ A step is **DONE** only when **all** are true:
 3. Claude finds the **root cause** (not the symptom) and issues a targeted fix prompt.
 4. Kiro writes the **failing regression test first**, then fixes, then runs the full suite.
 5. P0 triggers a review of related code paths for the same flaw class.
+6. **A fix is proven where the bug appeared** (added v1.3): a bug seen on a real server is closed only by repeating the real-server check; a test that mocks the failing dependency does not prove it (F-030).
+7. **A red CI `db` test is P1** (added v1.3). Without a local database the CI run is the only evidence; do not open the PR before CI on the branch is green.
 
 ### 8.2 Change-request protocol
 Any new idea or scope change: operator says `CHANGE REQUEST: …`. Claude assesses impact (scope, schema, tests, docs, time), recommends, and on approval issues `UPDATE PLAN` / `UPDATE WHITEPAPER`. Kiro never self-initiates scope changes.
@@ -436,11 +444,28 @@ pip-audit
 npm audit
 ```
 
+### 10.1 Real-server smoke test (added v1.3)
+
+Always from `backend\` with the venv active (`.\.venv\Scripts\Activate.ps1`). Terminal 1 runs the server and stays open; Terminal 2 runs `curl.exe`. If Terminal 1 is closed, curl says "Could not connect to server" (not a bug).
+```
+uvicorn app.main:app --port 8000
+```
+Terminal 2 (use `-s` to hide the progress meter):
+```
+curl.exe -s -i --max-time 20 http://127.0.0.1:8000/api/v1/health
+curl.exe -s -i --max-time 20 http://127.0.0.1:8000/api/v1/health/ready
+curl.exe -s -i --max-time 20 http://127.0.0.1:8000/nope
+curl.exe -s -i --max-time 20 -X POST http://127.0.0.1:8000/api/v1/health
+```
+Expected: 200, 503 `SERVICE_UNAVAILABLE` (no database) within about 7 s, 404 `NOT_FOUND`, 405 `METHOD_NOT_ALLOWED` with an `allow` header; exactly one `x-request-id` per response, equal to the body `request_id`. Missing-env check: stop the server, `Rename-Item .env .env.bak`, start `uvicorn` (it must refuse to start and name the missing variables), `Rename-Item .env.bak .env`, `Test-Path .env`. Without a local database run tests with `pytest -q -m "not db"`; the `db` tests run in CI. Docker is optional for the Operator (decision 27 Nov 2026); decide before Step 1.3 (migrations) whether to install PostgreSQL natively or use Docker, because CI-only feedback is slow for migration work.
+
+---
+
 ---
 
 ## 11. SESSION HANDOFF PROTOCOL (new chat or context lost)
 
-1. Open a new Claude chat and attach: `IMPLEMENTATION_PLAN.md`, `WHITEPAPER_v2.md` (or the PDF once regenerated to v2.1), `ARCHITECTURAL_ALIGNMENT_RECORD.md` and the current `docs/PROGRESS.md`.
+1. Open a new Claude chat and attach: `IMPLEMENTATION_PLAN.md`, `WHITEPAPER_v2.md` (or the PDF once regenerated), `ARCHITECTURAL_ALIGNMENT_RECORD.md` and the latest `PROGRESS.md` (use the copy in the Operator's resources folder if it is newer than `docs/PROGRESS.md`), plus any handoff prompt files named in `PROGRESS.md` Section 12.
 2. Paste this message:
    > "Resume as the Rāhbar Architect/QA Gatekeeper. Read the attached plan, whitepaper and PROGRESS.md. Tell me the current step, last verified commit and the exact next action. Do not start anything before confirming."
 3. Claude confirms state; if `PROGRESS.md` and your memory differ, ask Kiro to run `git log --oneline -15` and `git status` and paste them.
@@ -509,3 +534,4 @@ npm audit
 | 1.0 | 22 Nov 2026 | Initial plan aligned to Whitepaper v2.0 (Release 1 Gold Vertical Slice). | Operator |
 | 1.1 | 24 Nov 2026 | Aligned to Whitepaper v2.1 and Alignment Record v1.1: Python 3.12 pinned; layering clarified, no success envelope; hygiene rules §5.9; enforced coverage commands; squash/merge rules and two-developer rules; Step 1.2, 1.3, 1.5, 1.6 deliverables updated; PROGRESS template replaced by pointer to live file (closes C-001, C-002). | Operator |
 | 1.2 | 24 Nov 2026 | Added §1.1 (three accounts on one machine, step owners, Squash-merge authorship rule). Decisions closed: `mypy` not added now; FX provider deferred to Step 2.2; `main` protection attempted, otherwise discipline. | Operator |
+| 1.3 | 27 Nov 2026 | Aligned to Whitepaper v2.2 and Alignment Record v1.2. Owner changes allowed and recorded (first use: Step 1.2 from Amna Lodhi's account); §1.2 command helper; Step 1.2 health paths `/api/v1/...`, 503 `SERVICE_UNAVAILABLE` within about 7 s, `db` marker and real-server smoke test in the acceptance criteria; bug-fix rules 6 and 7; §10.1 real-server smoke test; handoff protocol mentions the newest PROGRESS copy; Precedence no longer names a Whitepaper version. | Operator |

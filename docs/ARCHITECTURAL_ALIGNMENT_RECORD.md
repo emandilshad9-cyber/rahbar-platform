@@ -3,12 +3,12 @@
 | Attribute | Detail |
 |---|---|
 | **Project** | Rāhbar — AI-Powered Shariah-Compliant Investment Advisory & Portfolio Tracking System (`RHBR-FYP-01`) |
-| **Record version** | **1.1** (audited and corrected, 24 November 2026; supersedes v1.0) |
+| **Record version** | **1.2** (27 November 2026; adds the Step 1.2 addendum, Section 8; supersedes v1.1) |
 | **Document purpose** | Audit trail of configuration/process deviations, locked resolutions, architectural additions and Git/CI governance |
-| **Governing baseline** | `WHITEPAPER_v2.md` (**v2.1**), `IMPLEMENTATION_PLAN.md` (**v1.2**), `PROGRESS.md` (**v1.4**). If this record and the Whitepaper differ, the Whitepaper wins and the difference is logged as an ADR |
+| **Governing baseline** | `WHITEPAPER_v2.md` (**v2.2**), `IMPLEMENTATION_PLAN.md` (**v1.3**), `PROGRESS.md` (**v1.9**). If this record and the Whitepaper differ, the Whitepaper wins and the difference is logged as an ADR |
 | **Applicable phase** | Phase 1 — Step 1.2 (`feature/02-backend-core`) onward |
 
-> **Status wording.** Nothing in this record is implemented yet: `backend/app/` still holds 0-byte placeholders and Step 1.2 has not started. Every "resolution" below is **specified now** and **implemented in the step named**. (v1.0 phrased several items as already done; that was corrected, finding F-014.)
+> **Status wording (updated 27 Nov 2026).** Step 1.2 is implemented on branch `feature/02-backend-core` (locally verified; CI on PostgreSQL still to be green and the PR merged). Everything else in this record is still **specified now** and **implemented in the step named**. (v1.0 phrased several items as already done; that was corrected, finding F-014.)
 
 ---
 
@@ -89,8 +89,9 @@ CI sets dummy values for required variables (`DATABASE_URL` to the service conta
 
 | Stage | Branch | Base | Work | CI gate | Merge |
 |---|---|---|---|---|---|
-| Docs sync (new) | `feature/01c-docs-v2-1` | `dev` | Place updated Whitepaper v2.1, Plan v1.1, PROGRESS v1.3 and this record in `docs/` | hygiene | Squash and merge |
+| Docs sync (done) | `feature/01c-docs-v2-1` | `dev` | Whitepaper v2.1, Plan v1.2, PROGRESS v1.4 and this record v1.1 placed in `docs/` (PR #2, `a844926`) | hygiene | Squash and merge |
 | 1.2 | `feature/02-backend-core` | `dev` | FastAPI skeleton, config, errors, logging, database, health, Docker PostgreSQL, Alembic init, CI upgrade | ruff check + format, alembic upgrade, pytest on PostgreSQL 16 | Squash and merge |
+| 1.2b (new) | `feature/02b-docs-sync` | `dev` | After Step 1.2 is approved: Whitepaper v2.2, Plan v1.3, this record v1.2 and the PROGRESS version that closes Step 1.2, copied into `docs/` by the Step 1.2 owner account | hygiene | Squash and merge |
 | 1.3 | `feature/03-models` | `dev` | 6 ORM models (holdings per Whitepaper §10 v2.1), repositories, first migration | + `downgrade base`/`upgrade head`, repository tests | Squash and merge |
 | 1.4 | `feature/04-auth` | `dev` | Firebase verification, `/auth/sync`, role guard, isolation tests | mocked verifier tests | Squash and merge |
 | 1.5 | `feature/05-profile` | `dev` | Schemas, `Decimal` math, `/profile` | 100 % branch coverage command on profile math | Squash and merge |
@@ -115,3 +116,15 @@ Collaboration rules (account switching and step owners: Plan §1.1): one owner p
 
 Confirmed correct: the 23 variable names and count; F-009, F-010, F-006/F-013 resolutions; the overall layering intent; the Step 1.2–1.5 chain.
 Corrected: (1) planned work was described as already done (F-014); (2) the "unified response envelope" and `responses.py` contradicted the Whitepaper contracts (F-015); (3) "100 % coverage enforced" had no mechanism (F-016); (4) purchase-date timezone (F-017); (5) holdings precision and missing entered values (F-018); (6) Ruff cannot enforce "no narrating comments" (F-019); (7) env validation pitfalls: CORS parsing, credentials file in CI, `SecretStr` (F-020); (8) missing 405/413 codes and a vector-store readiness check that cannot exist before Step 2.5 (F-021). All eight are reflected in Whitepaper v2.1 and Plan v1.1.
+
+---
+
+## 8. ADDENDUM v1.2 (27 NOVEMBER 2026): LESSONS FROM STEP 1.2
+
+1. **Error codes:** failed readiness uses `SERVICE_UNAVAILABLE` (503); recorded in Whitepaper v2.2 (C31) and ADR-013.
+2. **Every external call is bounded, including the database:** connect timeout 3 s as a code constant, pool timeout 5 s (ADR-015, Whitepaper C32). A mocked dependency does not prove a timeout; one test must use the real component against an unreachable target.
+3. **Tests that need PostgreSQL** carry the `db` marker (Whitepaper C34). Without a local database only CI proves them, so a red CI `db` test is a P1 until fixed. Test fixtures must not swallow the real exception and must use `sqlalchemy.text()` for raw SQL.
+4. **Smoke tests run from `backend\` with the venv active** (server in one terminal, `curl.exe -s -i` in another). Running them from the repository root fails and proves nothing (F-024).
+5. **Step owners may change** (Plan §1.1: "each step has one owner recorded in `PROGRESS.md`"). Step 1.2 was done from Amna Lodhi's account because Backend-1's account was not yet verified. The commit author, the PR opener and the `git config` identity must always be the same account; Squash and merge credits the PR opener.
+6. **Re-authoring a pushed commit** with `git commit --amend --reset-author` plus `git push --force-with-lease` is allowed only on a feature branch with one commit, before any PR exists, never on `dev` or `main`.
+7. **Reports are not evidence:** Kiro's STEP REPORT is checked against the Operator's own pasted output (findings F-003, F-022, F-032).
