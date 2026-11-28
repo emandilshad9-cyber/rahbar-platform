@@ -12,7 +12,7 @@ Release 1 delivers a complete vertical slice focused on gold as a benchmark asse
 
 Full technical specification: [docs/WHITEPAPER_v2.md](docs/WHITEPAPER_v2.md)
 
-- **Backend:** Python 3.11+, FastAPI, SQLAlchemy 2.x (sync), PostgreSQL, Alembic, ChromaDB
+- **Backend:** Python 3.12, FastAPI, SQLAlchemy 2.x (sync), PostgreSQL, Alembic, ChromaDB
 - **Frontend:** Next.js App Router, React, TypeScript strict, Tailwind CSS, TanStack Query
 - **Auth:** Firebase Authentication with backend token verification
 - **LLM:** Gemini via adapter interface
@@ -23,7 +23,7 @@ Full technical specification: [docs/WHITEPAPER_v2.md](docs/WHITEPAPER_v2.md)
 
 (Completed in Step 1.1)
 
-- Git, Python 3.11 or 3.12, Node.js LTS, Docker Desktop
+- Git, Python 3.12, Node.js LTS, Docker Desktop
 - Firebase project with Authentication enabled
 - API keys: Gemini (Google AI Studio), metals.dev or equivalent gold price provider
 - 5+ GB free disk space
@@ -46,7 +46,42 @@ Copy `backend/.env.example` to `backend/.env` and `frontend/.env.example` to `fr
 
 ## Running Backend
 
-(Completed in Step 1.2)
+From the `backend/` directory (Windows PowerShell):
+
+```powershell
+# 1. Create and activate virtual environment (Python 3.12)
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+# 2. Install dependencies
+pip install -r requirements-dev.txt
+
+# 3. Copy environment file and fill in secrets
+cp .env.example .env
+# Edit .env with your actual values
+
+# 4. Start PostgreSQL
+# From repository root
+docker compose up -d
+
+# 5. Run database migrations
+alembic upgrade head
+
+# 6. Start development server
+uvicorn app.main:app --reload
+# Server runs at http://127.0.0.1:8000
+# API docs at http://127.0.0.1:8000/docs
+
+# 7. Run tests (all)
+pytest
+
+# 8. Run tests without database (for machines without Docker)
+pytest -m "not db"
+
+# 9. Lint and format check
+ruff check .
+ruff format --check .
+```
 
 ## Running Frontend
 

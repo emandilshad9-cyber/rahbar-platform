@@ -29,10 +29,12 @@ All non-2xx responses follow this structure:
 - `FORBIDDEN` (403) — Valid token but insufficient permissions
 - `PROFILE_REQUIRED` (403) — User must complete onboarding first
 - `NOT_FOUND` (404) — Resource does not exist or user does not own it
-- `PROFILE_EXISTS` (409) — Profile already created, use PUT to update
+- `METHOD_NOT_ALLOWED` (405) — HTTP method not allowed for this resource; includes `Allow` header
+- `PAYLOAD_TOO_LARGE` (413) — Request body exceeds 1 MB limit
 - `RATE_LIMITED` (429) — Too many requests, includes `Retry-After` header
-- `PRICE_UNAVAILABLE` (503) — No gold price data available (seed DB first)
 - `INTERNAL_ERROR` (500) — Server error, details logged internally
+- `PRICE_UNAVAILABLE` (503) — No gold price data available (seed DB first)
+- `SERVICE_UNAVAILABLE` (503) — Service temporarily unavailable
 
 ---
 
@@ -40,8 +42,8 @@ All non-2xx responses follow this structure:
 
 | Method | Path | Auth | Release | Status |
 |--------|------|------|---------|--------|
-| GET | /health | Public | R1 | Not implemented |
-| GET | /health/ready | Public | R1 | Not implemented |
+| GET | /health | Public | R1 | Implemented in Step 1.2 |
+| GET | /health/ready | Public | R1 | Implemented in Step 1.2 |
 | POST | /auth/sync | User | R1 | Not implemented |
 | GET | /profile | User | R1 | Not implemented |
 | POST | /profile | User | R1 | Not implemented |
@@ -90,9 +92,9 @@ All non-2xx responses follow this structure:
 
 ---
 
-### GET /health   — Auth: Public — Release: R1
+### GET /api/v1/health   — Auth: Public — Release: R1
 
-**Description:** Liveness probe for orchestrator health checks.
+**Description:** Basic health check without database access.
 
 **Request:** None
 
@@ -103,30 +105,44 @@ All non-2xx responses follow this structure:
 
 **Errors:** None (always 200)
 
-**Status:** Not implemented
+**Status:** Implemented in Step 1.2
 
 ---
 
-### GET /health/ready   — Auth: Public — Release: R1
+### GET /api/v1/health/ready   — Auth: Public — Release: R1
 
-**Description:** Readiness probe checking database and vector store connectivity.
+**Description:** Readiness check with pluggable component checks. Must respond within up to about 7 seconds when the database host resolves to two addresses (for example localhost: ::1 and 127.0.0.1, 3 s connect timeout each) even if components are unreachable.
 
 **Request:** None
 
 **Response 200:**
 ```json
-{"status": "ready", "database": "connected", "vector_store": "connected"}
+{"status": "ok", "checks": {"database": "ok"}}
 ```
 
 **Response 503:**
 ```json
-{"status": "not_ready", "database": "connected", "vector_store": "unavailable"}
+{
+  "error": {
+    "code": "SERVICE_UNAVAILABLE",
+    "message": "One or more components are not ready",
+    "details": [
+      {"field": "component", "issue": "database check failed"}
+    ],
+    "request_id": "uuid"
+  }
+}
 ```
 
 **Errors:**
-- 503 if any dependency is unavailable
+- `SERVICE_UNAVAILABLE` (503) if any component check fails or times out
 
-**Status:** Not implemented
+**Notes:**
+- Response time bounded to up to about 7 seconds when the database host resolves to two addresses (database connect timeout: 3s per address)
+- Additional checks (vector store) will be registered in later steps
+- Failed check names appear in details; no connection credentials are exposed
+
+**Status:** Implemented in Step 1.2
 
 ---
 
