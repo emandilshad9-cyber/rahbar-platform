@@ -25,7 +25,7 @@ def test_health_returns_200(client):
 
     assert response.status_code == status.HTTP_200_OK
     body = response.json()
-    assert body["status"] == "ok"
+    assert body == {"status": "ok"}
 
 
 def test_readiness_503_when_check_fails(test_app, health_checks_cleanup):
@@ -191,3 +191,62 @@ def test_unreachable_database_logs_no_password(settings_factory, health_checks_c
 
     # Password must not appear in logs
     assert "rahbar:rahbar" not in combined_output
+
+
+def test_readiness_200_with_one_passing_check(test_app, health_checks_cleanup):
+    """Test that readiness returns 200 with one passing check (no PostgreSQL)."""
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import Session
+
+    from app.api.v1.dependencies import get_db_session
+
+    # Override DB dependency
+    def mock_db():
+        mock_session = Mock(spec=Session)
+        yield mock_session
+
+    test_app.dependency_overrides[get_db_session] = mock_db
+
+    # Clear checks and register one passing check
+    health_service._readiness_checks.clear()
+    health_service.register_check("test_check", lambda session: True)
+
+    client = TestClient(test_app, raise_server_exceptions=False)
+    response = client.get("/api/v1/health/ready")
+
+    assert response.status_code == status.HTTP_200_OK
+    body = response.json()
+    assert body == {"status": "ok", "checks": {"test_check": "ok"}}
+
+    # Clean up
+    test_app.dependency_overrides.clear()
+
+
+def test_readiness_200_with_two_passing_checks(test_app, health_checks_cleanup):
+    """Test that readiness returns 200 with two passing checks (no PostgreSQL)."""
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import Session
+
+    from app.api.v1.dependencies import get_db_session
+
+    # Override DB dependency
+    def mock_db():
+        mock_session = Mock(spec=Session)
+        yield mock_session
+
+    test_app.dependency_overrides[get_db_session] = mock_db
+
+    # Clear checks and register two passing checks
+    health_service._readiness_checks.clear()
+    health_service.register_check("check_alpha", lambda session: True)
+    health_service.register_check("check_beta", lambda session: True)
+
+    client = TestClient(test_app, raise_server_exceptions=False)
+    response = client.get("/api/v1/health/ready")
+
+    assert response.status_code == status.HTTP_200_OK
+    body = response.json()
+    assert body == {"status": "ok", "checks": {"check_alpha": "ok", "check_beta": "ok"}}
+
+    # Clean up
+    test_app.dependency_overrides.clear()

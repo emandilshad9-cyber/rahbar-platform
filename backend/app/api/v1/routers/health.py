@@ -7,19 +7,20 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_db_session
 from app.core.errors import AppError, ErrorCode
+from app.schemas import HealthResponse, ReadinessResponse
 from app.services import health_service
 
 router = APIRouter(tags=["health"])
 
 
-@router.get("/health", status_code=status.HTTP_200_OK)
-def health() -> dict[str, str]:
+@router.get("/health", status_code=status.HTTP_200_OK, response_model=HealthResponse)
+def health() -> HealthResponse:
     """Basic health check without database access."""
-    return {"status": "ok"}
+    return HealthResponse(status="ok")
 
 
-@router.get("/health/ready", status_code=status.HTTP_200_OK)
-def readiness(session: Session = Depends(get_db_session)) -> dict[str, dict[str, str]]:
+@router.get("/health/ready", status_code=status.HTTP_200_OK, response_model=ReadinessResponse)
+def readiness(session: Session = Depends(get_db_session)) -> ReadinessResponse:
     """Readiness check with pluggable component checks."""
     checks = health_service.run_readiness(session)
 
@@ -38,4 +39,4 @@ def readiness(session: Session = Depends(get_db_session)) -> dict[str, dict[str,
             details=details,
         )
 
-    return {"status": "ok", "checks": checks}
+    return ReadinessResponse(status="ok", checks=checks)
