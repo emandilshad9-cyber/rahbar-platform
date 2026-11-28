@@ -1,13 +1,13 @@
-# Rāhbar Technical Whitepaper v2.1 (RHBR-FYP-01) - Markdown edition for Kiro
+# Rāhbar Technical Whitepaper v2.2 (RHBR-FYP-01) - Markdown edition for Kiro
 
-This file is the machine-readable edition of the whitepaper. Version 2.1 supersedes the v2.0 PDF; until the PDF is regenerated from this text, this markdown file is authoritative (change list: Section 0.1).
+This file is the machine-readable edition of the whitepaper. Version 2.2 supersedes v2.1 and v2.0; the PDF edition is still v2.1 and is behind this file until it is regenerated; until then this markdown file is authoritative (change lists: Sections 0.1 and 0.2).
 
 | Attribute | Specification Detail |
 |---|---|
 | Project Reference | RHBR-FYP-01 / Department of Computer Science, COMSATS University Islamabad, Abbottabad Campus |
 | Development Team | Eman Dilshad (Group Leader, FA23-BCS-017), Amna Lodhi (FA23-BCS-011), Aleena Hafeez (FA23-BCS-009) |
 | Academic Supervisor | Dr. Ahmad Saeed Khattak |
-| Document Version | 2.1 (supersedes v2.0 and v1.0). Date: 24 November 2026 |
+| Document Version | 2.2 (supersedes v2.1, v2.0 and v1.0). Date: 27 November 2026 |
 | Build Baseline | Release 1 = Gold Vertical Slice (approximately 30% of the full system): onboarding profile, Gold RAG advisory, live and historical gold analytics, portfolio logging and profit/loss dashboard |
 | Primary Domains | Artificial Intelligence, Large Language Models, Retrieval-Augmented Generation, FinTech, Islamic Finance |
 | Document Purpose | Single source of truth for AI-assisted implementation (Kiro), architecture review and system evaluation. Where this document and any other file disagree, this document wins, and the disagreement must be logged in docs/ARCHITECTURE_DECISIONS.md. |
@@ -57,6 +57,17 @@ Version 2.1 folds the corrections of `ARCHITECTURAL_ALIGNMENT_RECORD.md` v1.1 in
 | C29 | Version pinning was assigned to Step 1.1, which only scaffolds. | Pin versions when each app is scaffolded: Step 1.2 backend, Step 1.6 frontend. |
 | C30 | CI skeleton had no database and no migration check. | Section 13.4: PostgreSQL service, ruff check and format, alembic upgrade, downgrade and upgrade, pytest with coverage. |
 
+
+## 0.2 WHAT CHANGED IN VERSION 2.2 (27 November 2026)
+
+Version 2.2 records decisions made while building and auditing Step 1.2. Product scope is unchanged. Every row is binding.
+
+| ID | Problem found | Resolution in v2.2 |
+|---|---|---|
+| C31 | No error code was defined for a failed readiness check. | `SERVICE_UNAVAILABLE` (503) added to Section 7.1; used only by `/health/ready`. |
+| C32 | The database connect time was unbounded: `/health/ready` hung for 61 s with no database (libpq has no default connect timeout). | Database connect timeout is a code constant of 3 s (not an environment variable; the 23 variables stay locked) plus a pool timeout of 5 s. Readiness answers 503 within about 7 s (two addresses of `localhost` get 3 s each); `details` name only the failed checks. A test must exercise the real engine against an unreachable database; mocking the dependency does not prove this. |
+| C33 | The request body size limit was mentioned without a value or a place. | `MAX_REQUEST_BODY_BYTES = 1,048,576` is a constant in `core/middleware.py`, not an environment variable. |
+| C34 | Tests needing PostgreSQL could not run on machines without a database, and nothing marked them. | Such tests carry the pytest marker `db`; machines without a database run `pytest -m "not db"`; CI runs all tests against the PostgreSQL service (Section 13.4). |
 
 # 1. EXECUTIVE SUMMARY AND PROBLEM CONTEXT
 
@@ -309,12 +320,12 @@ All endpoints are prefixed /api/v1 and exchange JSON. Unless marked public, they
              "request_id": "uuid" } }
 ```
 
-Codes: VALIDATION_ERROR (422), UNAUTHENTICATED (401), FORBIDDEN (403), PROFILE_REQUIRED (403), NOT_FOUND (404), PROFILE_EXISTS (409), RATE_LIMITED (429, with Retry-After), PRICE_UNAVAILABLE (503), METHOD_NOT_ALLOWED (405), PAYLOAD_TOO_LARGE (413), INTERNAL_ERROR (500, generic message, details logged server-side only). Framework errors (unknown route, wrong method, malformed JSON, oversized body) are converted to this same body. A client-supplied X-Request-ID is accepted only if it is a valid UUID; otherwise the server generates one.
+Codes: VALIDATION_ERROR (422), UNAUTHENTICATED (401), FORBIDDEN (403), PROFILE_REQUIRED (403), NOT_FOUND (404), PROFILE_EXISTS (409), RATE_LIMITED (429, with Retry-After), PRICE_UNAVAILABLE (503), SERVICE_UNAVAILABLE (503, used by `/health/ready` when a check fails or times out), METHOD_NOT_ALLOWED (405), PAYLOAD_TOO_LARGE (413), INTERNAL_ERROR (500, generic message, details logged server-side only). Framework errors (unknown route, wrong method, malformed JSON, oversized body) are converted to this same body. A client-supplied X-Request-ID is accepted only if it is a valid UUID; otherwise the server generates one.
 
 | Method | Endpoint | Access | Contract | Rel. |
 |---|---|---|---|---|
 | GET | /health | Public | Liveness: {status: ok}. | R1 |
-| GET | /health/ready | Public | Runs readiness checks (database from Step 1.2, vector store registered from Step 2.5); 503 if any registered check fails. | R1 |
+| GET | /health/ready | Public | Runs readiness checks (database from Step 1.2, vector store registered from Step 2.5); 503 `SERVICE_UNAVAILABLE` if any registered check fails or exceeds its time bound (database connect timeout 3 s); `details` name only the failed checks, never host, user, password or exception text; answers within about 7 s. | R1 |
 | POST | /auth/sync | Auth | Verifies token, upserts user. Returns {user_id, email, role, has_profile}. | R1 |
 | GET | /profile | Auth | Saved profile plus {investable_surplus, recommended_emergency_reserve, emergency_ratio, liquidity_priority}. 404 NOT_FOUND if none. | R1 |
 | POST | /profile | Auth | Creates profile from {monthly_income, monthly_expenses, dependents, existing_savings, risk_tolerance, horizon}. 409 PROFILE_EXISTS if present. | R1 |
@@ -453,7 +464,7 @@ The sample row is illustrative of format only. Property and business JSON schema
 
 ## 13.4 Git and CI/CD
 
-Branches: main (protected, releases only) from dev (integration) from task branches named feature/NN-short-name (for example feature/05-profile-service). Each task is authored by the team member who did the work, from their own account, and merged to dev by pull request after CI passes. Releases are tagged (v0.1-r1). GitHub Actions ci.yml runs on every push and pull request with Python 3.12: backend ruff check, ruff format --check, alembic upgrade head, alembic downgrade base then upgrade head (once migrations exist, Step 1.3) and pytest with coverage, all against a postgres:16-alpine service container (docker-compose.yml uses the same image); frontend tsc --noEmit, lint, jest and build; generated API types freshness check. Feature branches enter dev only by Squash and merge. Pull requests from dev to main use a regular merge commit (never squash) so the two branches do not diverge. Branch protection on main is enabled where the GitHub plan allows it; where it does not, the rule is enforced by team discipline and recorded as a Known Issue.
+Branches: main (protected, releases only) from dev (integration) from task branches named feature/NN-short-name (for example feature/05-profile-service). Each task is authored by the team member who did the work, from their own account, and merged to dev by pull request after CI passes. Releases are tagged (v0.1-r1). GitHub Actions ci.yml runs on every push and pull request with Python 3.12: backend ruff check, ruff format --check, alembic upgrade head, alembic downgrade base then upgrade head (once migrations exist, Step 1.3) and pytest with coverage, all against a postgres:16-alpine service container (docker-compose.yml uses the same image; tests that need PostgreSQL carry the pytest marker `db`, machines without a database run `pytest -m "not db"`, CI runs all tests); frontend tsc --noEmit, lint, jest and build; generated API types freshness check. Feature branches enter dev only by Squash and merge. Pull requests from dev to main use a regular merge commit (never squash) so the two branches do not diverge. Branch protection on main is enabled where the GitHub plan allows it; where it does not, the rule is enforced by team discipline and recorded as a Known Issue.
 
 ### 13.5 Code hygiene and enforcement standards
 
@@ -519,4 +530,4 @@ Release 1 (approximately 30 percent) covers Phases 1 and 2. Phases 3 and 4 follo
 | RATE_LIMIT_CHAT_PER_MINUTE, RATE_LIMIT_CHAT_PER_DAY | Abuse and cost protection |
 | Frontend: NEXT_PUBLIC_API_BASE_URL, NEXT_PUBLIC_FIREBASE_API_KEY, NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN, NEXT_PUBLIC_FIREBASE_PROJECT_ID, NEXT_PUBLIC_FIREBASE_APP_ID | Public client configuration only |
 
-*End of document. Version 2.1 supersedes v2.0 and v1.0 (RHBR-FYP-01).*
+*End of document. Version 2.2 supersedes v2.1, v2.0 and v1.0 (RHBR-FYP-01).*
