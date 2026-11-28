@@ -87,9 +87,10 @@ def test_readiness_503_when_custom_check_fails(test_app, health_checks_cleanup):
 
 
 @pytest.mark.db
-def test_readiness_200_with_real_postgres(client, db_session, health_checks_cleanup):
+def test_readiness_200_with_real_postgres(
+    initialized_db, db_session, client, health_checks_cleanup
+):
     """Test that readiness returns 200 with real PostgreSQL."""
-    # Clear and register only database check
     health_service._readiness_checks.clear()
 
     from app.repositories import health_repository
@@ -100,9 +101,7 @@ def test_readiness_200_with_real_postgres(client, db_session, health_checks_clea
 
     assert response.status_code == status.HTTP_200_OK
     body = response.json()
-    assert body["status"] == "ok"
-    assert "checks" in body
-    assert body["checks"]["database"] == "ok"
+    assert body == {"status": "ok", "checks": {"database": "ok"}}
 
 
 @pytest.mark.db

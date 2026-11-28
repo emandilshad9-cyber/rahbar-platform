@@ -102,11 +102,9 @@ def db_session() -> Generator[Session, None, None]:
 
     try:
         engine = create_engine(database_url, pool_pre_ping=True)
-        # Test connection
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
     except OperationalError as e:
-        # Parse URL to show host/port/database without password
         url = make_url(database_url)
         pytest.fail(
             f"Cannot connect to PostgreSQL at {url.host}:{url.port}/{url.database}. "
@@ -122,3 +120,23 @@ def db_session() -> Generator[Session, None, None]:
     finally:
         session.close()
         engine.dispose()
+
+
+@pytest.fixture
+def initialized_db(settings_factory):
+    """Initialize database module state for tests that use get_db."""
+    from app.core import database
+
+    database_url = os.environ.get(
+        "DATABASE_URL",
+        "postgresql+psycopg://rahbar:rahbar@localhost:5432/rahbar",
+    )
+
+    settings = settings_factory(
+        DATABASE_URL=database_url,
+        FIREBASE_PROJECT_ID="test-project",
+    )
+
+    database.init_db(settings)
+    yield
+    database.dispose_engine()

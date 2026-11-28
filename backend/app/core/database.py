@@ -71,8 +71,3 @@ def dispose_engine() -> None:
         _engine.dispose()
         _engine = None
     _SessionLocal = None
-
-
-def close_db() -> None:
-    """Close database (alias for dispose_engine for compatibility)."""
-    dispose_engine()
