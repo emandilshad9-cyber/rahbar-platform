@@ -91,6 +91,10 @@ def db_session() -> Generator[Session, None, None]:
 
     Fails with a clear message if PostgreSQL is unreachable.
     """
+    from sqlalchemy import text
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.exc import OperationalError
+
     database_url = os.environ.get(
         "DATABASE_URL",
         "postgresql+psycopg://rahbar:rahbar@localhost:5432/rahbar",
@@ -100,11 +104,14 @@ def db_session() -> Generator[Session, None, None]:
         engine = create_engine(database_url, pool_pre_ping=True)
         # Test connection
         with engine.connect() as conn:
-            conn.execute("SELECT 1")
-    except Exception as e:
+            conn.execute(text("SELECT 1"))
+    except OperationalError as e:
+        # Parse URL to show host/port/database without password
+        url = make_url(database_url)
         pytest.fail(
-            f"Cannot connect to PostgreSQL at {database_url}. "
-            f"Ensure PostgreSQL is running (docker compose up -d). Error: {e}"
+            f"Cannot connect to PostgreSQL at {url.host}:{url.port}/{url.database}. "
+            f"Ensure PostgreSQL is running (docker compose up -d). "
+            f"Error: {type(e).__name__}: {str(e)[:100]}"
         )
 
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

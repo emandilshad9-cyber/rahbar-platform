@@ -6,6 +6,21 @@ import pytest
 from sqlalchemy import text
 
 
+@pytest.fixture
+def initialized_db(settings_factory):
+    """Initialize database for get_db tests."""
+    from app.core import database
+
+    settings = settings_factory(
+        DATABASE_URL="postgresql+psycopg://rahbar:rahbar@localhost:5432/rahbar",
+        FIREBASE_PROJECT_ID="test-project",
+    )
+
+    database.init_db(settings)
+    yield
+    database.close_db()
+
+
 @pytest.mark.db
 def test_select_1_works(db_session):
     """Test that SELECT 1 works with real PostgreSQL."""
@@ -15,7 +30,7 @@ def test_select_1_works(db_session):
 
 
 @pytest.mark.db
-def test_get_db_closes_session(test_app):
+def test_get_db_closes_session(initialized_db):
     """Test that get_db closes the session."""
     from app.core.database import get_db
 
@@ -23,8 +38,8 @@ def test_get_db_closes_session(test_app):
     gen = get_db()
     session = next(gen)
 
-    # Verify session is open
-    assert not session.is_active or True  # Session exists
+    # Verify session exists
+    assert session is not None
 
     # Close the generator
     try:
@@ -32,29 +47,28 @@ def test_get_db_closes_session(test_app):
     except StopIteration:
         pass
 
-    # Verify session is closed (attempting to use it will fail or it's marked closed)
-    # Note: The session is closed in the finally block
+    # After generator finishes, session should be closed
+    # Attempting to use the session should fail or show it's closed
+    assert not session.in_transaction()
 
 
 @pytest.mark.db
-def test_get_db_rolls_back_on_error(test_app):
+def test_get_db_rolls_back_on_error(initialized_db):
     """Test that get_db rolls back on error."""
     from app.core.database import get_db
 
     gen = get_db()
     session = next(gen)
 
-    # Start a transaction and cause an error
-    try:
-        session.execute(text("SELECT 1"))
-        # Simulate an error
-        raise RuntimeError("Test error")
-    except RuntimeError:
-        # Close the generator (should trigger rollback)
-        try:
-            gen.throw(RuntimeError, RuntimeError("Test error"))
-        except RuntimeError:
-            pass
+    # Execute a query to start a transaction
+    session.execute(text("SELECT 1"))
+    assert session.in_transaction()
 
-    # Session should be closed
-    # (further operations would fail if the session is still active with uncommitted changes)
+    # Simulate an error being thrown into the generator
+    try:
+        gen.throw(RuntimeError, RuntimeError("Test error"))
+    except RuntimeError:
+        pass
+
+    # After error, session should be closed and not in transaction
+    assert not session.in_transaction()

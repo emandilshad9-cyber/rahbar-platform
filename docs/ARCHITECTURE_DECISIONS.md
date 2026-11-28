@@ -249,7 +249,7 @@ Mapping: other 4xx status codes that don't have a specific code map to `VALIDATI
 - Making `DB_CONNECT_TIMEOUT_SECONDS` an environment variable: rejected to keep the 23-variable spec locked.
 
 **Consequences:**
-- Readiness endpoint responds within ~4 seconds even when the database is unreachable.
+- Readiness endpoint responds within up to about 7 seconds when the database host resolves to two addresses (for example localhost: ::1 and 127.0.0.1, 3 s connect timeout each) even when the database is unreachable.
 - Tests with unreachable databases (`127.0.0.1:1`) pass in <8 seconds.
 - Settings injection via `app.state.settings` allows testing with custom DATABASE_URL.
 - 503 error body names failed components without leaking credentials.

@@ -105,6 +105,15 @@ def test_readiness_200_with_real_postgres(client, db_session, health_checks_clea
     assert body["checks"]["database"] == "ok"
 
 
+@pytest.mark.db
+def test_health_repository_ping_with_real_postgres(db_session):
+    """Test that health_repository.ping succeeds with real PostgreSQL."""
+    from app.repositories import health_repository
+
+    result = health_repository.ping(db_session)
+    assert result is True
+
+
 def test_readiness_503_fast_when_database_unreachable(settings_factory, health_checks_cleanup):
     """Test that readiness returns 503 promptly when database is unreachable."""
     import time

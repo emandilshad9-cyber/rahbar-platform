@@ -65,8 +65,14 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def dispose_engine() -> None:
-    """Dispose of the database engine."""
-    global _engine
+    """Dispose of the database engine and reset state."""
+    global _engine, _SessionLocal
     if _engine is not None:
         _engine.dispose()
         _engine = None
+    _SessionLocal = None
+
+
+def close_db() -> None:
+    """Close database (alias for dispose_engine for compatibility)."""
+    dispose_engine()

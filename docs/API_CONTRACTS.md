@@ -111,7 +111,7 @@ All non-2xx responses follow this structure:
 
 ### GET /api/v1/health/ready   — Auth: Public — Release: R1
 
-**Description:** Readiness check with pluggable component checks. Must respond within approximately 5 seconds even if components are unreachable.
+**Description:** Readiness check with pluggable component checks. Must respond within up to about 7 seconds when the database host resolves to two addresses (for example localhost: ::1 and 127.0.0.1, 3 s connect timeout each) even if components are unreachable.
 
 **Request:** None
 
@@ -138,7 +138,7 @@ All non-2xx responses follow this structure:
 - `SERVICE_UNAVAILABLE` (503) if any component check fails or times out
 
 **Notes:**
-- Response time bounded to ~5 seconds (database connect timeout: 3s)
+- Response time bounded to up to about 7 seconds when the database host resolves to two addresses (database connect timeout: 3s per address)
 - Additional checks (vector store) will be registered in later steps
 - Failed check names appear in details; no connection credentials are exposed
 

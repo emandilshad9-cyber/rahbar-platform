@@ -10,7 +10,6 @@ from pathlib import Path
 
 def test_startup_fails_without_required_env_vars(tmp_path):
     """Test that app startup fails without required environment variables."""
-    # Create a test script that imports the app
     backend_dir = Path(__file__).parent.parent.parent
 
     # Build environment without required variables
@@ -47,32 +46,19 @@ def test_startup_fails_without_required_env_vars(tmp_path):
     # Set PYTHONPATH to include backend directory
     env["PYTHONPATH"] = str(backend_dir)
 
-    # Temporarily rename .env to prevent it from being loaded
-    env_file = backend_dir / ".env"
-    env_backup = backend_dir / ".env.backup_test"
-    env_existed = env_file.exists()
+    # Run subprocess from tmp_path so no .env can be found
+    result = subprocess.run(
+        [sys.executable, "-c", "import app.main"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
 
-    if env_existed:
-        env_file.rename(env_backup)
+    # Should exit with non-zero status
+    assert result.returncode != 0
 
-    try:
-        # Run Python subprocess that tries to import app.main
-        result = subprocess.run(
-            [sys.executable, "-c", "import app.main"],
-            cwd=backend_dir,
-            env=env,
-            capture_output=True,
-            text=True,
-        )
-
-        # Should exit with non-zero status
-        assert result.returncode != 0
-
-        # Error message should mention the missing required fields
-        stderr = result.stderr.lower()
-        assert "database_url" in stderr or "validation" in stderr
-        assert "firebase_project_id" in stderr or "validation" in stderr
-    finally:
-        # Restore .env if it existed
-        if env_existed and env_backup.exists():
-            env_backup.rename(env_file)
+    # Error message should mention the missing required fields
+    stderr = result.stderr.lower()
+    assert "database_url" in stderr or "validation" in stderr
+    assert "firebase_project_id" in stderr or "validation" in stderr
