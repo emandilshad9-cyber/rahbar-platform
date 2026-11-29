@@ -35,7 +35,7 @@ Rāhbar uses native PostgreSQL 16 for local development. Docker is optional.
 
 1. Download PostgreSQL 16.x from [https://www.postgresql.org/download/windows/](https://www.postgresql.org/download/windows/)
 2. Run the installer; remember the postgres superuser password
-3. Add PostgreSQL bin directory to PATH (usually `C:\Program Files\PostgreSQL\16\bin`)
+3. Add the PostgreSQL bin directory of your installation to PATH for the session (for example C:\Program Files\PostgreSQL\16\bin or E:\PostgreSQL\16\bin)
 
 ### Database Setup
 
