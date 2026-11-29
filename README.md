@@ -21,12 +21,50 @@ Full technical specification: [docs/WHITEPAPER_v2.md](docs/WHITEPAPER_v2.md)
 
 ## Prerequisites
 
-(Completed in Step 1.1)
-
-- Git, Python 3.12, Node.js LTS, Docker Desktop
+- Git, Python 3.12, Node.js LTS
+- **PostgreSQL 16** (see Local PostgreSQL section below)
 - Firebase project with Authentication enabled
 - API keys: Gemini (Google AI Studio), metals.dev or equivalent gold price provider
 - 5+ GB free disk space
+
+## Local PostgreSQL
+
+Rāhbar uses native PostgreSQL 16 for local development. Docker is optional.
+
+### Installation (Windows)
+
+1. Download PostgreSQL 16.x from [https://www.postgresql.org/download/windows/](https://www.postgresql.org/download/windows/)
+2. Run the installer; remember the postgres superuser password
+3. Add PostgreSQL bin directory to PATH (usually `C:\Program Files\PostgreSQL\16\bin`)
+
+### Database Setup
+
+```powershell
+# Create role and database (run from cmd or PowerShell)
+psql -U postgres
+```
+
+```sql
+CREATE ROLE rahbar WITH LOGIN PASSWORD 'rahbar';
+CREATE DATABASE rahbar OWNER rahbar;
+\q
+```
+
+Verify connection:
+```powershell
+psql -U rahbar -d rahbar -h localhost
+# If it connects without error, setup is correct
+```
+
+### Docker Alternative
+
+If you prefer Docker, `docker-compose.yml` is provided in the repository root:
+
+```powershell
+docker compose up -d
+```
+
+This starts PostgreSQL 16 on localhost:5432 with the same database/user/password as above.
 
 ## Local Setup
 
@@ -60,25 +98,18 @@ pip install -r requirements-dev.txt
 cp .env.example .env
 # Edit .env with your actual values
 
-# 4. Start PostgreSQL
-# From repository root
-docker compose up -d
-
-# 5. Run database migrations
+# 4. Run database migrations
 alembic upgrade head
 
-# 6. Start development server
+# 5. Start development server
 uvicorn app.main:app --reload
 # Server runs at http://127.0.0.1:8000
 # API docs at http://127.0.0.1:8000/docs
 
-# 7. Run tests (all)
-pytest
+# 6. Run tests
+pytest -q
 
-# 8. Run tests without database (for machines without Docker)
-pytest -m "not db"
-
-# 9. Lint and format check
+# 7. Lint and format check
 ruff check .
 ruff format --check .
 ```
