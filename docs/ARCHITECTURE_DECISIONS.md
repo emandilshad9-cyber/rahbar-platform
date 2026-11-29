@@ -124,7 +124,81 @@
 
 ## Future ADRs
 
-ADR-011 and ADR-012 are reserved for Steps 1.3 and 2.3.
+ADR-012 is reserved for Step 2.3.
+
+---
+
+## ADR-011: Holdings Storage Precision   (2026-11-29)
+
+**Context:** Portfolio holdings must store (1) what the user entered (for display and verification: "you bought 2 TOLA at 400,000 PKR per tola"), (2) canonical values for computation (grams, PKR per gram), and (3) exact invested amount with no rounding drift.
+
+**Decision:** `portfolio_holdings` stores both what the user entered and the canonical values:
+
+- `entered_quantity` and `entered_price_pkr` (NUMERIC(18,8)) plus `entered_unit` (enum TOLA, GRAM, TEN_GRAM, UNIT) preserve the user's input exactly.
+
+- `quantity` (canonical: grams for GOLD) and `buy_price_pkr` (PKR per canonical unit) are NUMERIC(18,8) and are used for computation.
+
+- That is four NUMERIC(18,8) columns and one enum column; there is no stored invested-amount column.
+
+- Invested amount is computed as `entered_quantity * entered_price_pkr` with exact Decimal math at presentation, so 2 tola at 400,000 PKR per tola is exactly 800,000.00.
+
+Conversion constants (Step 2.1): TOLA_GRAMS = 11.6638038, TEN_GRAMS = 10.
+
+**Alternatives considered:** Store only canonical quantity/price (rejected: loses user input, cannot show "2 TOLA" on UI); store invested_amount as a column (rejected: redundant, could drift).
+
+**Consequences:** User sees exactly what they entered. Calculations use canonical values. Invested amount is always exact.
+
+**Supersedes:** none
+
+---
+
+## ADR-016: Native PostgreSQL 16 for Local Work   (2026-11-29)
+
+**Context:** Step 1.2 required four CI rounds because there was no local database. All five `db` tests run only in CI, slowing the feedback loop. Docker adds setup friction and disk usage.
+
+**Decision:** Native PostgreSQL 16 installed on Windows (localhost:5432, database/user/password rahbar, local development only). Tests marked `@pytest.mark.db` can run locally. `docker-compose.yml` remains optional. CI continues using `postgres:16-alpine` service container.
+
+**Alternatives considered:** Docker mandatory for everyone (rejected: heavy); SQLite for local tests (rejected: doesn't match production enum types, CHECK constraints, JSONB).
+
+**Consequences:** Local `db` tests work. `alembic upgrade head` works locally. Faster iteration. Docker is optional but still supported.
+
+**Supersedes:** none
+
+---
+
+## ADR-017: Shared Enums and Naming Convention   (2026-11-29)
+
+**Context:** Enum definitions must be shared between models and schemas (schemas cannot import models per layering rules). Alembic autogenerate produces migrations with unpredictable constraint names, making downgrade fragile.
+
+**Decision:**
+1. Python enums (UserRole, RiskTolerance, Horizon, AssetClass, EntryUnit, PriceSource, MessageSender, AuditStatus) live in `app/core/enums.py` as `StrEnum` subclasses. Models and schemas both import from core.
+2. PostgreSQL ENUM types use lowercase names matching Python class names: `userrole`, `risktolerance`, etc. Created explicitly in migration upgrade; dropped explicitly in downgrade.
+3. `Base.metadata` has naming_convention for deterministic constraint names: `ix_%(column_0_label)s`, `uq_%(table_name)s_%(column_0_name)s`, `ck_%(table_name)s_%(constraint_name)s`, `fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s`, `pk_%(table_name)s`. Alembic uses `op.f()` to format names.
+
+**Alternatives considered:** Duplicate enums in models and schemas (rejected: drift risk); server-side enum type creation by SQLAlchemy (rejected: Alembic doesn't track it for downgrade).
+
+**Consequences:** Enums shared cleanly. Constraint names are deterministic. Migrations can be downgraded cleanly. `alembic downgrade base; alembic upgrade head` works without leftover types.
+
+**Supersedes:** none
+
+---
+
+## ADR-018: Timestamps, descending indexes and database test isolation   (2026-11-29)
+
+**Context:** The first draft of the initial migration stored timestamps without a time zone, declared descending indexes through `postgresql_ops` (an operator-class option: the sort order was not reflected in the model and alembic check failed), kept a second unique index on `gold_price_history.price_date`, and database tests could persist data.
+
+**Decision:**
+
+1. Every datetime column is TIMESTAMPTZ: `Base.type_annotation_map` maps `datetime` to `DateTime(timezone=True)` and the migration uses `sa.DateTime(timezone=True)`; naive datetimes are never stored.
+2. Descending indexes use real descending expressions: `desc("column")` in the models and `sa.text("column DESC")` in the migration; `postgresql_ops` is not used for sort order. `gold_price_history` has exactly one unique object on `price_date` (a unique index with DESC ordering).
+3. `alembic check` runs in CI after upgrade, downgrade and re-upgrade, and a db test compares the models with the migrated database (`compare_metadata`).
+4. Each db test runs on a connection-level transaction with the session in savepoint mode (`join_transaction_mode="create_savepoint"`) that is always rolled back, so nothing persists; boundary tests wrap each expected `IntegrityError` in a nested transaction.
+
+**Alternatives considered:** Naive timestamps (rejected: Whitepaper section 10 requires TIMESTAMPTZ); a second ascending unique index (rejected: redundant); truncating tables after each test (rejected: slower and leaves data after a failure).
+
+**Consequences:** Models and migration cannot drift unnoticed; test runs leave the database empty; every new migration must keep alembic check clean.
+
+**Supersedes:** none
 
 ---
 

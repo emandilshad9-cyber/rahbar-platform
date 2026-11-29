@@ -1,9 +1,10 @@
 """SQLAlchemy declarative base with naming convention."""
 
-from sqlalchemy import MetaData
+from datetime import datetime
+
+from sqlalchemy import DateTime, MetaData
 from sqlalchemy.orm import DeclarativeBase
 
-# Define naming convention for constraints
 naming_convention = {
     "ix": "ix_%(column_0_label)s",
     "uq": "uq_%(table_name)s_%(column_0_name)s",
@@ -17,3 +18,6 @@ class Base(DeclarativeBase):
     """Base class for all ORM models."""
 
     metadata = MetaData(naming_convention=naming_convention)
+    type_annotation_map = {
+        datetime: DateTime(timezone=True),
+    }

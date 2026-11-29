@@ -56,6 +56,15 @@ jobs:
       - name: Run migrations
         if: ${{ hashFiles('backend/requirements.txt') != '' }}
         run: alembic upgrade head
+      - name: Test migrations rollback
+        if: ${{ hashFiles('backend/requirements.txt') != '' }}
+        run: alembic downgrade base
+      - name: Re-run migrations
+        if: ${{ hashFiles('backend/requirements.txt') != '' }}
+        run: alembic upgrade head
+      - name: Check migration sync
+        if: ${{ hashFiles('backend/requirements.txt') != '' }}
+        run: alembic check
       - name: Test with coverage
         if: ${{ hashFiles('backend/requirements.txt') != '' }}
         run: pytest --cov=app --cov-report=term-missing

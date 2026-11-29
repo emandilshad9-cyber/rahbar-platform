@@ -8,13 +8,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 if TYPE_CHECKING:
     from app.core.config import Settings
 
-# Set safe test defaults before importing app
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("FIREBASE_PROJECT_ID", "test-project")
 os.environ.setdefault(
@@ -31,7 +30,6 @@ def settings_factory(monkeypatch):
     """Factory for creating clean Settings instances."""
 
     def _make_settings(**overrides) -> Settings:
-        # Clear all 23 environment variables to ensure a clean slate
         env_vars = [
             "APP_ENV",
             "LOG_LEVEL",
@@ -60,7 +58,6 @@ def settings_factory(monkeypatch):
         for var in env_vars:
             monkeypatch.delenv(var, raising=False)
 
-        # Build Settings without .env file
         return SettingsClass(
             _env_file=None,
             **overrides,
@@ -89,11 +86,13 @@ def client(test_app) -> TestClient:
 def db_session() -> Generator[Session, None, None]:
     """Provide a database session for tests marked with @pytest.mark.db.
 
-    Fails with a clear message if PostgreSQL is unreachable.
+    Uses connection-level transaction with savepoint mode so each test
+    runs in a transaction that is always rolled back, even if the test
+    calls commit() or hits an IntegrityError.
     """
     from sqlalchemy import text
     from sqlalchemy.engine import make_url
-    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.exc import OperationalError, ProgrammingError
 
     database_url = os.environ.get(
         "DATABASE_URL",
@@ -112,13 +111,37 @@ def db_session() -> Generator[Session, None, None]:
             f"Error: {type(e).__name__}: {str(e)[:100]}"
         )
 
-    SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1 FROM users LIMIT 0"))
+    except (OperationalError, ProgrammingError) as e:
+        pytest.fail(
+            f"Database tables do not exist. Run 'alembic upgrade head' first. "
+            f"Error: {type(e).__name__}: {str(e)[:200]}"
+        )
+
+    connection = engine.connect()
+    transaction = connection.begin()
+
+    SessionLocal = sessionmaker(
+        autocommit=False,
+        autoflush=False,
+        bind=connection,
+        join_transaction_mode="create_savepoint",
+    )
     session = SessionLocal()
+
+    @event.listens_for(session, "after_transaction_end")
+    def restart_savepoint(sess, trans):
+        if trans.nested and not trans._parent.nested:
+            sess.begin_nested()
 
     try:
         yield session
     finally:
         session.close()
+        transaction.rollback()
+        connection.close()
         engine.dispose()
 
 
