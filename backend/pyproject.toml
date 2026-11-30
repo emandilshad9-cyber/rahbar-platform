@@ -17,6 +17,7 @@ extend-immutable-calls = ["fastapi.Depends"]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-ra --strict-markers"
+faulthandler_timeout = 60
 markers = [
     "db: needs a real PostgreSQL"
 ]

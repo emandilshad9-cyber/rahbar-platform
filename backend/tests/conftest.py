@@ -70,6 +70,7 @@ def settings_factory(monkeypatch):
 def test_app(settings_factory):
     """Create test FastAPI app."""
     settings = settings_factory(
+        APP_ENV="test",
         DATABASE_URL="postgresql+psycopg://rahbar:rahbar@localhost:5432/rahbar",
         FIREBASE_PROJECT_ID="test-project",
     )
@@ -100,7 +101,11 @@ def db_session() -> Generator[Session, None, None]:
     )
 
     try:
-        engine = create_engine(database_url, pool_pre_ping=True)
+        engine = create_engine(
+            database_url,
+            pool_pre_ping=True,
+            connect_args={"options": "-c lock_timeout=5000"},
+        )
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
     except OperationalError as e:
@@ -156,6 +161,7 @@ def initialized_db(settings_factory):
     )
 
     settings = settings_factory(
+        APP_ENV="test",
         DATABASE_URL=database_url,
         FIREBASE_PROJECT_ID="test-project",
     )

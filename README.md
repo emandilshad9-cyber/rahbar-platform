@@ -82,6 +82,8 @@ This starts PostgreSQL 16 on localhost:5432 with the same database/user/password
 
 Copy `backend/.env.example` to `backend/.env` and `frontend/.env.example` to `frontend/.env.local`. Fill in your actual secrets. **Never commit .env files.**
 
+**Important:** `GOOGLE_APPLICATION_CREDENTIALS` must point to a Firebase service account JSON file stored **outside the repository** (e.g., in a `secrets/` folder that is git-ignored). Download this file from Firebase Console -> Project Settings -> Service Accounts.
+
 ## Running Backend
 
 From the `backend/` directory (Windows PowerShell):
