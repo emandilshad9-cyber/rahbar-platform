@@ -29,10 +29,12 @@ All non-2xx responses follow this structure:
 - `FORBIDDEN` (403) — Valid token but insufficient permissions
 - `PROFILE_REQUIRED` (403) — User must complete onboarding first
 - `NOT_FOUND` (404) — Resource does not exist or user does not own it
-- `PROFILE_EXISTS` (409) — Profile already created, use PUT to update
+- `METHOD_NOT_ALLOWED` (405) — HTTP method not allowed for this resource; includes `Allow` header
+- `PAYLOAD_TOO_LARGE` (413) — Request body exceeds 1 MB limit
 - `RATE_LIMITED` (429) — Too many requests, includes `Retry-After` header
-- `PRICE_UNAVAILABLE` (503) — No gold price data available (seed DB first)
 - `INTERNAL_ERROR` (500) — Server error, details logged internally
+- `PRICE_UNAVAILABLE` (503) — No gold price data available (seed DB first)
+- `SERVICE_UNAVAILABLE` (503) — Service temporarily unavailable
 
 ---
 
@@ -40,9 +42,9 @@ All non-2xx responses follow this structure:
 
 | Method | Path | Auth | Release | Status |
 |--------|------|------|---------|--------|
-| GET | /health | Public | R1 | Not implemented |
-| GET | /health/ready | Public | R1 | Not implemented |
-| POST | /auth/sync | User | R1 | Not implemented |
+| GET | /health | Public | R1 | Implemented in Step 1.2 |
+| GET | /health/ready | Public | R1 | Implemented in Step 1.2 |
+| POST | /auth/sync | User | R1 | Implemented in Step 1.4 |
 | GET | /profile | User | R1 | Not implemented |
 | POST | /profile | User | R1 | Not implemented |
 | PUT | /profile | User | R1 | Not implemented |
@@ -90,9 +92,9 @@ All non-2xx responses follow this structure:
 
 ---
 
-### GET /health   — Auth: Public — Release: R1
+### GET /api/v1/health   — Auth: Public — Release: R1
 
-**Description:** Liveness probe for orchestrator health checks.
+**Description:** Basic health check without database access.
 
 **Request:** None
 
@@ -103,31 +105,122 @@ All non-2xx responses follow this structure:
 
 **Errors:** None (always 200)
 
-**Status:** Not implemented
+**Status:** Implemented in Step 1.2
 
 ---
 
-### GET /health/ready   — Auth: Public — Release: R1
+### GET /api/v1/health/ready   — Auth: Public — Release: R1
 
-**Description:** Readiness probe checking database and vector store connectivity.
+**Description:** Readiness check with pluggable component checks. Must respond within up to about 7 seconds when the database host resolves to two addresses (for example localhost: ::1 and 127.0.0.1, 3 s connect timeout each) even if components are unreachable.
 
 **Request:** None
 
 **Response 200:**
 ```json
-{"status": "ready", "database": "connected", "vector_store": "connected"}
+{"status": "ok", "checks": {"database": "ok"}}
 ```
 
 **Response 503:**
 ```json
-{"status": "not_ready", "database": "connected", "vector_store": "unavailable"}
+{
+  "error": {
+    "code": "SERVICE_UNAVAILABLE",
+    "message": "One or more components are not ready",
+    "details": [
+      {"field": "component", "issue": "database check failed"}
+    ],
+    "request_id": "uuid"
+  }
+}
 ```
 
 **Errors:**
-- 503 if any dependency is unavailable
+- `SERVICE_UNAVAILABLE` (503) if any component check fails or times out
 
-**Status:** Not implemented
+**Notes:**
+- Response time bounded to up to about 7 seconds when the database host resolves to two addresses (database connect timeout: 3s per address)
+- Additional checks (vector store) will be registered in later steps
+- Failed check names appear in details; no connection credentials are exposed
+
+**Status:** Implemented in Step 1.2
+
+---
+
+### POST /api/v1/auth/sync   — Auth: User — Release: R1
+
+**Description:** Sync Firebase user with backend database. Creates user if new, updates email/name if existing. Returns user info and profile status.
+
+**Request:**
+No body. Token is provided in `Authorization` header.
+
+**Headers:**
+```
+Authorization: Bearer <firebase-id-token>
+```
+
+**Response 200:**
+```json
+{
+  "user_id": "uuid",
+  "email": "user@example.com",
+  "role": "USER",
+  "has_profile": false
+}
+```
+
+**Response 401:**
+```json
+{
+  "error": {
+    "code": "UNAUTHENTICATED",
+    "message": "Authentication is required",
+    "request_id": "uuid"
+  }
+}
+```
+Includes `WWW-Authenticate: Bearer` header.
+
+**Response 503:**
+```json
+{
+  "error": {
+    "code": "SERVICE_UNAVAILABLE",
+    "message": "The service is temporarily unavailable",
+    "request_id": "uuid"
+  }
+}
+```
+Returned when Firebase public key fetch fails.
+
+**Errors:**
+- `UNAUTHENTICATED` (401) — Missing, invalid, expired, or malformed token; also returned if token scheme is not Bearer
+- `SERVICE_UNAVAILABLE` (503) — Cannot verify token due to network/provider error
+
+**Notes:**
+- This is the only endpoint that creates users
+- Role is always USER on creation; ADMIN is assigned manually in PostgreSQL
+- email and full_name are updated on each sync if changed in Firebase
+- role is never modified by sync
+- has_profile indicates whether user has completed financial onboarding
+- Response never contains auth_uid (internal field)
+
+**Protected Endpoint Notes (applies to all User/Admin endpoints):**
+- Missing `Authorization` header → 401 UNAUTHENTICATED
+- Scheme other than "Bearer" (case-insensitive) → 401 UNAUTHENTICATED
+- Empty or invalid token → 401 UNAUTHENTICATED
+- Valid token but user not synced → 401 UNAUTHENTICATED (must call /auth/sync first)
+- User lacks required role → 403 FORBIDDEN
+
+**Status:** Implemented in Step 1.4
 
 ---
 
 *(Additional endpoint contracts will be documented in their respective implementation steps)*
+
+## Profile
+
+## Market
+
+## Portfolio
+
+## Chat

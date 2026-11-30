@@ -23,17 +23,18 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:15
+        image: postgres:16-alpine
         env:
           POSTGRES_USER: rahbar
-          POSTGRES_PASSWORD: ci-password
-          POSTGRES_DB: rahbar_test
+          POSTGRES_PASSWORD: rahbar
+          POSTGRES_DB: rahbar
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U rahbar" --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "pg_isready -U rahbar" --health-interval 10s --health-timeout 5s --health-retries 5
     env:
-      DATABASE_URL: postgresql+psycopg://rahbar:ci-password@localhost:5432/rahbar_test
+      DATABASE_URL: postgresql+psycopg://rahbar:rahbar@localhost:5432/rahbar
       APP_ENV: test
+      FIREBASE_PROJECT_ID: ci-project
     defaults:
       run:
         working-directory: backend
@@ -42,16 +43,31 @@ jobs:
       - uses: actions/setup-python@v5
         if: ${{ hashFiles('backend/requirements.txt') != '' }}
         with:
-          python-version: "3.11"
+          python-version: "3.12"
       - name: Install dependencies
         if: ${{ hashFiles('backend/requirements.txt') != '' }}
-        run: pip install -r requirements.txt -r requirements-dev.txt
-      - name: Lint
+        run: pip install -r requirements-dev.txt
+      - name: Lint check
         if: ${{ hashFiles('backend/requirements.txt') != '' }}
         run: ruff check .
-      - name: Test
+      - name: Format check
         if: ${{ hashFiles('backend/requirements.txt') != '' }}
-        run: pytest -q --cov=app
+        run: ruff format --check .
+      - name: Run migrations
+        if: ${{ hashFiles('backend/requirements.txt') != '' }}
+        run: alembic upgrade head
+      - name: Test migrations rollback
+        if: ${{ hashFiles('backend/requirements.txt') != '' }}
+        run: alembic downgrade base
+      - name: Re-run migrations
+        if: ${{ hashFiles('backend/requirements.txt') != '' }}
+        run: alembic upgrade head
+      - name: Check migration sync
+        if: ${{ hashFiles('backend/requirements.txt') != '' }}
+        run: alembic check
+      - name: Test with coverage
+        if: ${{ hashFiles('backend/requirements.txt') != '' }}
+        run: pytest --cov=app --cov-report=term-missing
       - name: Skipped (no backend yet)
         if: ${{ hashFiles('backend/requirements.txt') == '' }}
         run: echo "Backend not scaffolded yet - skipping."

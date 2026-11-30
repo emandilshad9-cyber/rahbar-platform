@@ -124,4 +124,208 @@
 
 ## Future ADRs
 
-Package versions will be recorded here when apps are scaffolded (Steps 1.2 and 1.6).
+ADR-012 is reserved for Step 2.3.
+
+---
+
+## ADR-011: Holdings Storage Precision   (2026-11-29)
+
+**Context:** Portfolio holdings must store (1) what the user entered (for display and verification: "you bought 2 TOLA at 400,000 PKR per tola"), (2) canonical values for computation (grams, PKR per gram), and (3) exact invested amount with no rounding drift.
+
+**Decision:** `portfolio_holdings` stores both what the user entered and the canonical values:
+
+- `entered_quantity` and `entered_price_pkr` (NUMERIC(18,8)) plus `entered_unit` (enum TOLA, GRAM, TEN_GRAM, UNIT) preserve the user's input exactly.
+
+- `quantity` (canonical: grams for GOLD) and `buy_price_pkr` (PKR per canonical unit) are NUMERIC(18,8) and are used for computation.
+
+- That is four NUMERIC(18,8) columns and one enum column; there is no stored invested-amount column.
+
+- Invested amount is computed as `entered_quantity * entered_price_pkr` with exact Decimal math at presentation, so 2 tola at 400,000 PKR per tola is exactly 800,000.00.
+
+Conversion constants (Step 2.1): TOLA_GRAMS = 11.6638038, TEN_GRAMS = 10.
+
+**Alternatives considered:** Store only canonical quantity/price (rejected: loses user input, cannot show "2 TOLA" on UI); store invested_amount as a column (rejected: redundant, could drift).
+
+**Consequences:** User sees exactly what they entered. Calculations use canonical values. Invested amount is always exact.
+
+**Supersedes:** none
+
+---
+
+## ADR-016: Native PostgreSQL 16 for Local Work   (2026-11-29)
+
+**Context:** Step 1.2 required four CI rounds because there was no local database. All five `db` tests run only in CI, slowing the feedback loop. Docker adds setup friction and disk usage.
+
+**Decision:** Native PostgreSQL 16 installed on Windows (localhost:5432, database/user/password rahbar, local development only). Tests marked `@pytest.mark.db` can run locally. `docker-compose.yml` remains optional. CI continues using `postgres:16-alpine` service container.
+
+**Alternatives considered:** Docker mandatory for everyone (rejected: heavy); SQLite for local tests (rejected: doesn't match production enum types, CHECK constraints, JSONB).
+
+**Consequences:** Local `db` tests work. `alembic upgrade head` works locally. Faster iteration. Docker is optional but still supported.
+
+**Supersedes:** none
+
+---
+
+## ADR-017: Shared Enums and Naming Convention   (2026-11-29)
+
+**Context:** Enum definitions must be shared between models and schemas (schemas cannot import models per layering rules). Alembic autogenerate produces migrations with unpredictable constraint names, making downgrade fragile.
+
+**Decision:**
+1. Python enums (UserRole, RiskTolerance, Horizon, AssetClass, EntryUnit, PriceSource, MessageSender, AuditStatus) live in `app/core/enums.py` as `StrEnum` subclasses. Models and schemas both import from core.
+2. PostgreSQL ENUM types use lowercase names matching Python class names: `userrole`, `risktolerance`, etc. Created explicitly in migration upgrade; dropped explicitly in downgrade.
+3. `Base.metadata` has naming_convention for deterministic constraint names: `ix_%(column_0_label)s`, `uq_%(table_name)s_%(column_0_name)s`, `ck_%(table_name)s_%(constraint_name)s`, `fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s`, `pk_%(table_name)s`. Alembic uses `op.f()` to format names.
+
+**Alternatives considered:** Duplicate enums in models and schemas (rejected: drift risk); server-side enum type creation by SQLAlchemy (rejected: Alembic doesn't track it for downgrade).
+
+**Consequences:** Enums shared cleanly. Constraint names are deterministic. Migrations can be downgraded cleanly. `alembic downgrade base; alembic upgrade head` works without leftover types.
+
+**Supersedes:** none
+
+---
+
+## ADR-018: Timestamps, descending indexes and database test isolation   (2026-11-29)
+
+**Context:** The first draft of the initial migration stored timestamps without a time zone, declared descending indexes through `postgresql_ops` (an operator-class option: the sort order was not reflected in the model and alembic check failed), kept a second unique index on `gold_price_history.price_date`, and database tests could persist data.
+
+**Decision:**
+
+1. Every datetime column is TIMESTAMPTZ: `Base.type_annotation_map` maps `datetime` to `DateTime(timezone=True)` and the migration uses `sa.DateTime(timezone=True)`; naive datetimes are never stored.
+2. Descending indexes use real descending expressions: `desc("column")` in the models and `sa.text("column DESC")` in the migration; `postgresql_ops` is not used for sort order. `gold_price_history` has exactly one unique object on `price_date` (a unique index with DESC ordering).
+3. `alembic check` runs in CI after upgrade, downgrade and re-upgrade, and a db test compares the models with the migrated database (`compare_metadata`).
+4. Each db test runs on a connection-level transaction with the session in savepoint mode (`join_transaction_mode="create_savepoint"`) that is always rolled back, so nothing persists; boundary tests wrap each expected `IntegrityError` in a nested transaction.
+
+**Alternatives considered:** Naive timestamps (rejected: Whitepaper section 10 requires TIMESTAMPTZ); a second ascending unique index (rejected: redundant); truncating tables after each test (rejected: slower and leaves data after a failure).
+
+**Consequences:** Models and migration cannot drift unnoticed; test runs leave the database empty; every new migration must keep alembic check clean.
+
+**Supersedes:** none
+
+---
+
+## ADR-008: Python 3.12 Pinned   (2024-11-24)
+
+**Context:** Initial scaffold used Python 3.11 in CI while local machines had 3.13. Version drift causes "works on my machine" issues. ML packages (torch, chromadb, sentence-transformers) have varying compatibility.
+
+**Decision:** Python **3.12** is pinned everywhere: local venv (via `py -3.12 -m venv`), CI `python-version: "3.12"`, and documentation. Version recorded in this ADR. 3.13 must not be used for the project.
+
+**Alternatives considered:** Python 3.11 (previous choice), 3.13 (too new). 3.12 chosen as stable middle ground with good ML support.
+
+**Consequences:** Reproducible builds. CI and local environments match. Documented in `README.md`, `.github/workflows/ci.yml`, and test evidence.
+
+**Supersedes:** none
+
+---
+
+## ADR-009: Five-Layer Backend and No Success Envelope   (2024-11-24)
+
+**Context:** Layering rules needed clarification (service-to-service imports, schema placement, DB session injection). A "unified response envelope" was proposed but would contradict Whitepaper §7 contracts and complicate generated types.
+
+**Decision:**
+
+Five backend layers (top to bottom):
+1. **Routers** (`api/v1/routers/`, `dependencies.py`) — HTTP, parsing, `Depends` only. Imports services, schemas, core. Gets DB session only through a dependency; never queries.
+2. **Schemas and errors** (`schemas/`, `core/errors.py`) — Pydantic v2 DTOs and global exception handlers. Schemas import nothing from models, services, or repositories.
+3. **Business logic and adapters** (`services/`, `services/adapters/`) — Calculations, orchestration, provider adapters. Services may import other services, repositories, adapters, schemas, core; never HTTP objects.
+4. **Data access** (`repositories/`) — PostgreSQL, ChromaDB, cache. Imports models and core; never services.
+5. **Domain and infrastructure** (`models/`, `core/`, `alembic/`) — ORM, config, middleware.
+
+**Success responses are plain DTOs (Whitepaper §7).** Only error responses share a uniform envelope: `{"error":{"code","message","details","request_id"}}`. No `core/responses.py`.
+
+**Alternatives considered:** Success envelope wrapping all 2xx responses. Rejected because it would require frontend to unpack `{data: {...}}` for every response, complicate Zod validators, and drift from OpenAPI-generated types.
+
+**Consequences:** Simple contracts. Generated types map 1:1 to Pydantic schemas. Only errors are uniform. Clear layering enforced by imports and reviews.
+
+**Supersedes:** none
+
+---
+
+## ADR-010: Ruff Hygiene Rules   (2024-11-24)
+
+**Context:** Debug output and dead code clutter logs and complicate audits. Automated enforcement is better than manual review.
+
+**Decision:** Ruff rules `E, F, I, B, UP, S, T20, ERA, DTZ, ANN` applied. Per-file ignores: `tests/**` exempts `S101` (assert) and `ANN` (type annotations); `alembic/versions/*.py` exempts `ERA` (commented-out code) and `S` (security, since migrations may have raw SQL). `T20` (no `print()`) and `ERA` (no commented-out code) are enforced everywhere else. Narrating comments are a **review rule**, not machine-enforced (Ruff `ERA` cannot detect them).
+
+**Alternatives considered:** `mypy` for type checking. Deferred; Ruff `ANN` is enough for now.
+
+**Consequences:** No `print()` in code or tests. Telemetry only via `core/logging.py`. Commented-out code rejected. Type hints required (but `Any` allowed with reason).
+
+**Supersedes:** none
+
+---
+
+## ADR-013: Error Code Extensions   (2024-11-24)
+
+**Context:** Initial error codes (Whitepaper §7.1 v2.0) lacked METHOD_NOT_ALLOWED (405) and PAYLOAD_TOO_LARGE (413). Readiness check needed SERVICE_UNAVAILABLE (503) separate from INTERNAL_ERROR.
+
+**Decision:** Added error codes:
+- `METHOD_NOT_ALLOWED` (405) — HTTP method not allowed for the route; `Allow` header preserved.
+- `PAYLOAD_TOO_LARGE` (413) — request body exceeds `MAX_REQUEST_BODY_BYTES = 1_048_576` (1 MB).
+- `SERVICE_UNAVAILABLE` (503) — used by `/health/ready` when a component check fails; also for temporary outages.
+
+Mapping: other 4xx status codes that don't have a specific code map to `VALIDATION_ERROR` with the original status preserved.
+
+**Alternatives considered:** Reuse VALIDATION_ERROR for 405/413. Rejected for clarity and correct HTTP semantics.
+
+**Consequences:** Standard error body covers all HTTP status codes. Clients can distinguish method/size issues from validation.
+
+**Supersedes:** none
+
+---
+
+## ADR-014: Backend Dependency Versions and Test Marker   (2024-11-24)
+
+**Context:** Exact versions ensure reproducible builds. Package manager pins should be recorded.
+
+**Decision:** Backend dependencies installed into Python 3.12 venv and pinned with `==`:
+
+**Runtime (`requirements.txt`):**
+- fastapi==0.165.0
+- uvicorn[standard]==0.54.0
+- pydantic==2.14.4
+- pydantic-settings==2.16.3
+- sqlalchemy==2.1.9
+- psycopg[binary]==3.3.9
+- alembic==1.20.1
+
+**Dev (`requirements-dev.txt`):**
+- pytest==9.2.0
+- pytest-cov==7.1.0
+- httpx==0.28.1
+- ruff==0.17.6
+
+**Test marker:** `db: needs a real PostgreSQL` for tests that require a running database. Command `pytest -m "not db"` skips them on machines without Docker.
+
+**Alternatives considered:** Version ranges (e.g. `>=2.0,<3.0`). Rejected to avoid unexpected breakage on minor updates.
+
+**Consequences:** Builds are reproducible. CI and local tests use the same versions. Upgrades are explicit.
+
+**Supersedes:** none
+
+---
+
+## ADR-015: Database Connect Timeout and Bounded Readiness   (2024-11-27)
+
+**Context:** When the database is unreachable (network down, wrong host, closed port), psycopg (libpq) has no default connect timeout. The `/api/v1/health/ready` endpoint hung for >60 seconds trying to connect, violating the Whitepaper rule that no external failure may hang an endpoint. Measured timings confirmed: `engine.connect()` to `127.0.0.1:1` blocked indefinitely (timed out at 120s in diagnostics).
+
+**Decision:**
+
+1. **Database engine configuration** (`core/database.py`): add `connect_args={"connect_timeout": DB_CONNECT_TIMEOUT_SECONDS}` where `DB_CONNECT_TIMEOUT_SECONDS = 3` (a code constant, not an environment variable; the 23-variable spec is locked). Also set `pool_timeout=5` to bound waiting for a connection from the pool. Keep `pool_pre_ping=True`.
+
+2. **Application settings injection**: the lifespan handler (`app/main.py`) now reads settings from `app.state.settings` (injected by `create_app()`), not from `get_settings()` (the cached singleton), so tests with custom settings work correctly.
+
+3. **Readiness error response**: when a check fails, the 503 response body includes `details` listing the failed component names (e.g. `{"field": "component", "issue": "database check failed"}`). No connection details (host, user, password, URL, exception text) are exposed.
+
+4. **Wall-clock bound**: not needed. With the 3-second connect timeout, the worst case for one database check is ~3s. Total readiness response (including FastAPI overhead) measured <4s in tests.
+
+**Alternatives considered:**
+- Wrapping each check in `concurrent.futures` with a 5-second timeout: adds complexity and doesn't address the root cause (unbounded libpq connect).
+- Increasing the timeout: 3 seconds is enough to detect a down database; longer delays degrade user experience.
+- Making `DB_CONNECT_TIMEOUT_SECONDS` an environment variable: rejected to keep the 23-variable spec locked.
+
+**Consequences:**
+- Readiness endpoint responds within up to about 7 seconds when the database host resolves to two addresses (for example localhost: ::1 and 127.0.0.1, 3 s connect timeout each) even when the database is unreachable.
+- Tests with unreachable databases (`127.0.0.1:1`) pass in <8 seconds.
+- Settings injection via `app.state.settings` allows testing with custom DATABASE_URL.
+- 503 error body names failed components without leaking credentials.
+
+**Supersedes:** none

@@ -8,7 +8,7 @@ inclusion: always
 
 | Component | Technology |
 |---|---|
-| Backend | Python 3.11+, FastAPI, Pydantic v2, pydantic-settings, SQLAlchemy 2.x (sync), psycopg 3, Alembic, httpx |
+| Backend | Python 3.12, FastAPI, Pydantic v2, pydantic-settings, SQLAlchemy 2.x (sync), psycopg 3, Alembic, httpx |
 | Frontend | Next.js (App Router), React, TypeScript strict, Tailwind CSS, Zod, react-hook-form, TanStack Query, Recharts |
 | Database | PostgreSQL 15+ |
 | Vector DB | ChromaDB (persistent client) |

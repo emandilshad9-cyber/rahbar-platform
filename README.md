@@ -12,7 +12,7 @@ Release 1 delivers a complete vertical slice focused on gold as a benchmark asse
 
 Full technical specification: [docs/WHITEPAPER_v2.md](docs/WHITEPAPER_v2.md)
 
-- **Backend:** Python 3.11+, FastAPI, SQLAlchemy 2.x (sync), PostgreSQL, Alembic, ChromaDB
+- **Backend:** Python 3.12, FastAPI, SQLAlchemy 2.x (sync), PostgreSQL, Alembic, ChromaDB
 - **Frontend:** Next.js App Router, React, TypeScript strict, Tailwind CSS, TanStack Query
 - **Auth:** Firebase Authentication with backend token verification
 - **LLM:** Gemini via adapter interface
@@ -21,12 +21,50 @@ Full technical specification: [docs/WHITEPAPER_v2.md](docs/WHITEPAPER_v2.md)
 
 ## Prerequisites
 
-(Completed in Step 1.1)
-
-- Git, Python 3.11 or 3.12, Node.js LTS, Docker Desktop
+- Git, Python 3.12, Node.js LTS
+- **PostgreSQL 16** (see Local PostgreSQL section below)
 - Firebase project with Authentication enabled
 - API keys: Gemini (Google AI Studio), metals.dev or equivalent gold price provider
 - 5+ GB free disk space
+
+## Local PostgreSQL
+
+Rāhbar uses native PostgreSQL 16 for local development. Docker is optional.
+
+### Installation (Windows)
+
+1. Download PostgreSQL 16.x from [https://www.postgresql.org/download/windows/](https://www.postgresql.org/download/windows/)
+2. Run the installer; remember the postgres superuser password
+3. Add the PostgreSQL bin directory of your installation to PATH for the session (for example C:\Program Files\PostgreSQL\16\bin or E:\PostgreSQL\16\bin)
+
+### Database Setup
+
+```powershell
+# Create role and database (run from cmd or PowerShell)
+psql -U postgres
+```
+
+```sql
+CREATE ROLE rahbar WITH LOGIN PASSWORD 'rahbar';
+CREATE DATABASE rahbar OWNER rahbar;
+\q
+```
+
+Verify connection:
+```powershell
+psql -U rahbar -d rahbar -h localhost
+# If it connects without error, setup is correct
+```
+
+### Docker Alternative
+
+If you prefer Docker, `docker-compose.yml` is provided in the repository root:
+
+```powershell
+docker compose up -d
+```
+
+This starts PostgreSQL 16 on localhost:5432 with the same database/user/password as above.
 
 ## Local Setup
 
@@ -44,9 +82,39 @@ Full technical specification: [docs/WHITEPAPER_v2.md](docs/WHITEPAPER_v2.md)
 
 Copy `backend/.env.example` to `backend/.env` and `frontend/.env.example` to `frontend/.env.local`. Fill in your actual secrets. **Never commit .env files.**
 
+**Important:** `GOOGLE_APPLICATION_CREDENTIALS` must point to a Firebase service account JSON file stored **outside the repository** (e.g., in a `secrets/` folder that is git-ignored). Download this file from Firebase Console -> Project Settings -> Service Accounts.
+
 ## Running Backend
 
-(Completed in Step 1.2)
+From the `backend/` directory (Windows PowerShell):
+
+```powershell
+# 1. Create and activate virtual environment (Python 3.12)
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+# 2. Install dependencies
+pip install -r requirements-dev.txt
+
+# 3. Copy environment file and fill in secrets
+cp .env.example .env
+# Edit .env with your actual values
+
+# 4. Run database migrations
+alembic upgrade head
+
+# 5. Start development server
+uvicorn app.main:app --reload
+# Server runs at http://127.0.0.1:8000
+# API docs at http://127.0.0.1:8000/docs
+
+# 6. Run tests
+pytest -q
+
+# 7. Lint and format check
+ruff check .
+ruff format --check .
+```
 
 ## Running Frontend
 
