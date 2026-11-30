@@ -337,6 +337,129 @@ liquidity_priority            = (investable_surplus <= 0)
 
 ## Market
 
+### GET /api/v1/market/gold/current   — Auth: User — Release: R1
+
+**Description:** Returns the current indicative gold benchmark price in PKR with historical change analytics. Values are derived from the international USD spot price and the USD/PKR rate; they are not local dealer (sarafa) quotes. No forecasts or price targets are produced.
+
+**Request:** No body.
+
+**Headers:**
+```
+Authorization: Bearer <firebase-id-token>
+```
+
+**Response 200:**
+```json
+{
+  "pkr_per_tola": "210000.00",
+  "pkr_per_10g": "180044.18",
+  "pkr_per_gram": "18004.42",
+  "usd_per_oz": "2000.00",
+  "usd_pkr": "280.00",
+  "price_date": "2026-11-30",
+  "fetched_at": "2026-11-30T09:46:04Z",
+  "source": "LIVE_API",
+  "is_stale": false,
+  "changes": [
+    {
+      "window": "7D",
+      "available": true,
+      "reason": null,
+      "from_date": "2026-11-23",
+      "from_price": "17000.00",
+      "to_price": "18004.42",
+      "change_pct": "5.91"
+    }
+  ],
+  "high_365d": "18500.00",
+  "low_365d": "15000.00",
+  "disclaimer": "Indicative benchmark values derived from international spot gold ..."
+}
+```
+
+**Fields:**
+
+| Field | Type | Notes |
+|---|---|---|
+| pkr_per_tola, pkr_per_10g, pkr_per_gram | string | PKR money, 2 decimals, ROUND_HALF_UP |
+| usd_per_oz, usd_pkr | string or null | null when the serving row predates live capture (for example seeded history) |
+| price_date | string | Date of the serving row (Asia/Karachi trading day) |
+| fetched_at | string | ISO 8601 UTC timestamp of when the row was stored |
+| source | string | `LIVE_API`, `CACHE` or `HISTORY_FALLBACK` |
+| is_stale | boolean | true whenever the price did not come from a live fetch or a fresh cache entry |
+| changes[] | array | One entry per window: `7D`, `30D`, `90D`, `180D`, `365D`, `SINCE_START` |
+| high_365d, low_365d | string or null | Highest and lowest per-gram price in the last 365 days; null when no history |
+
+**Change entry fields:** `window`, `available`, `reason`, `from_date`, `from_price`, `to_price`, `change_pct`. When `available` is false, every value is null and `reason` is one of `NO_HISTORY`, `HISTORY_TOO_SHORT` or `ZERO_BASE_PRICE`. The system never extrapolates.
+
+**Fallback chain (the endpoint does not return 500 on provider failure):**
+1. Stored snapshot for today inside `GOLD_PRICE_TTL_SECONDS` → `source: CACHE`, `is_stale: false`
+2. Live gold and FX providers (10s timeout, up to 3 attempts, exponential backoff with jitter) → `source: LIVE_API`, `is_stale: false`, snapshot persisted
+3. Stored snapshot for today past its TTL → `source: CACHE`, `is_stale: true`
+4. Latest stored row of any date → `source: HISTORY_FALLBACK`, `is_stale: true`
+
+**Response 503:**
+```json
+{
+  "error": {
+    "code": "PRICE_UNAVAILABLE",
+    "message": "Price data is temporarily unavailable",
+    "request_id": "uuid"
+  }
+}
+```
+
+**Errors:**
+- `UNAUTHENTICATED` (401) — Missing, invalid or non-Bearer token; also when the token is valid but the user has not called `/auth/sync`
+- `PRICE_UNAVAILABLE` (503) — Providers failed and the database holds no gold price at all (seed the history first)
+
+**Data sources:**
+- Gold spot: metals.dev `metals.gold`, USD per troy ounce
+- USD/PKR: open.er-api.com `rates.PKR`, PKR per one USD, used without inversion
+- Conversion: `pkr_per_gram = usd_per_oz * usd_pkr / 31.1034768`, `tola = * 11.6638038`, `10g = * 10`
+
+**Status:** Implemented in Step 2.2
+
+---
+
+### GET /api/v1/market/gold/history   — Auth: User — Release: R1
+
+**Description:** Returns the daily indicative benchmark price series for a range, oldest first, for charting.
+
+**Query parameters:**
+
+| Name | Values | Default | Notes |
+|---|---|---|---|
+| range | `1M`, `3M`, `6M`, `1Y`, `ALL` | `1M` | Any other value returns 422 |
+
+**Response 200:**
+```json
+{
+  "range": "1M",
+  "start_date": "2026-11-01",
+  "end_date": "2026-11-30",
+  "count": 30,
+  "points": [
+    {"date": "2026-11-01", "pkr_per_tola": "205000.00", "pkr_per_10g": "175800.00"}
+  ],
+  "disclaimer": "Indicative benchmark values derived from international spot gold ..."
+}
+```
+
+**Notes:**
+- `points` is ascending by `date` and contains exactly `date`, `pkr_per_tola` and `pkr_per_10g`
+- Per-tola and per-10-gram values are derived from the stored per-gram price
+- `start_date`, `end_date` are null and `count` is 0 when no rows fall in the range
+- Ranges are counted back from the current Asia/Karachi date
+
+**Errors:**
+- `UNAUTHENTICATED` (401) — As for `GET /api/v1/market/gold/current`
+- `VALIDATION_ERROR` (422) — `range` is not one of the accepted values
+
+**Status:** Implemented in Step 2.2
+
+---
+
 ## Portfolio
 
 ## Chat
