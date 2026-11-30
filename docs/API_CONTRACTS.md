@@ -462,4 +462,193 @@ Authorization: Bearer <firebase-id-token>
 
 ## Portfolio
 
+### POST /api/v1/portfolio/holdings   — Auth: User — Release: R1
+
+**Description:** Logs a gold holding for the caller. The server converts the entered quantity and price to canonical grams and PKR per gram, and stores both the entered and canonical values.
+
+**Request:**
+```json
+{
+  "asset_class": "GOLD",
+  "quantity": "2",
+  "unit": "TOLA",
+  "buy_price_pkr": "400000",
+  "purchase_date": "2026-11-30"
+}
+```
+
+**Validation:**
+
+| Field | Type | Rule |
+|---|---|---|
+| asset_class | Enum | `GOLD` only in this release; defaults to `GOLD` |
+| quantity | Decimal | greater than 0; at most 100,000 after conversion to grams |
+| unit | Enum | `TOLA`, `GRAM` or `TEN_GRAM`; `UNIT` is rejected |
+| buy_price_pkr | Decimal | greater than 0; price per entered unit, not per gram |
+| purchase_date | date | Not in the future, judged on the current Asia/Karachi date |
+
+Unknown fields are rejected.
+
+**Response 201:**
+```json
+{
+  "holding": {
+    "id": "uuid",
+    "asset_class": "GOLD",
+    "entered_quantity": "2.00",
+    "entered_unit": "TOLA",
+    "entered_price_pkr": "400000.00",
+    "purchase_date": "2026-11-30",
+    "quantity_grams": "23.33",
+    "quantity_tola": "2.00",
+    "buy_price_per_gram": "34294.57",
+    "total_invested": "800000.00",
+    "created_at": "2026-11-30T06:00:00Z"
+  },
+  "warnings": ["PRICE_DEVIATION"]
+}
+```
+
+**Warnings:** `warnings` is normally empty. `PRICE_DEVIATION` means the entered price per gram differs from the benchmark on the purchase date by more than 25 percent. The holding is still saved; the UI should ask the user to double-check. The check is skipped when no benchmark row exists on or before the purchase date.
+
+**Errors:**
+- `UNAUTHENTICATED` (401) — Missing, invalid or non-Bearer token; also when the token is valid but the user has not called `/auth/sync`
+- `VALIDATION_ERROR` (422) — Any field missing, out of range, of the wrong type, or an unknown field present
+
+**Status:** Implemented in Step 2.3
+
+---
+
+### GET /api/v1/portfolio   — Auth: User — Release: R1
+
+**Description:** Returns the caller's portfolio totals, per-holding valuations and allocation. `GET /api/v1/portfolio/summary` is an alias that returns the same body.
+
+**Request:** No body.
+
+**Response 200:**
+```json
+{
+  "total_invested": "100000.00",
+  "current_value": "180044.18",
+  "net_pl": "80044.18",
+  "net_pl_pct": "80.04",
+  "total_grams": "10.00",
+  "total_tola": "0.86",
+  "holdings_count": 1,
+  "holdings": [
+    {
+      "id": "uuid",
+      "asset_class": "GOLD",
+      "entered_quantity": "10.00",
+      "entered_unit": "GRAM",
+      "entered_price_pkr": "10000.00",
+      "purchase_date": "2026-11-30",
+      "quantity_grams": "10.00",
+      "quantity_tola": "0.86",
+      "buy_price_per_gram": "10000.00",
+      "total_invested": "100000.00",
+      "current_value": "180044.18",
+      "unrealised_pl": "80044.18",
+      "unrealised_return_pct": "80.04",
+      "portfolio_weight_pct": "100.00"
+    }
+  ],
+  "allocation": [
+    {"asset_class": "GOLD", "current_value": "180044.18", "weight_pct": "100.00"}
+  ],
+  "price_meta": {
+    "pkr_per_gram": "18004.42",
+    "fetched_at": "2026-11-30T09:46:04Z",
+    "source": "LIVE_API",
+    "is_stale": false
+  },
+  "disclaimer": "Valuations use indicative benchmark prices ..."
+}
+```
+
+**Formulas (full Decimal precision; totals sum unrounded values and are rounded once at presentation):**
+```
+quantity_grams        = quantity_entered * unit_factor   (TOLA=11.6638038, GRAM=1, TEN_GRAM=10)
+buy_price_per_gram    = buy_price_entered / unit_factor
+total_invested        = entered_price_pkr * entered_quantity
+current_value         = live_price_per_gram * quantity_grams
+unrealised_pl         = current_value - total_invested
+unrealised_return_pct = unrealised_pl / total_invested * 100     (null if invested == 0)
+portfolio_weight_pct  = holding_current_value / total_portfolio_value * 100
+```
+
+**Empty portfolio:** totals are `"0.00"`, `net_pl_pct` is null, `holdings` and `allocation` are empty, and `price_meta` is null. No price provider is called, so an empty portfolio never fails.
+
+**Response 503:**
+```json
+{
+  "error": {
+    "code": "PRICE_UNAVAILABLE",
+    "message": "Price data is temporarily unavailable",
+    "request_id": "uuid"
+  }
+}
+```
+
+**Errors:**
+- `UNAUTHENTICATED` (401) — As for `POST /api/v1/portfolio/holdings`
+- `PRICE_UNAVAILABLE` (503) — Holdings exist but no benchmark price can be served; see the fallback chain on `GET /api/v1/market/gold/current`
+
+**Notes:**
+- Money, weights and percentages are JSON strings with 2 decimals, ROUND_HALF_UP
+- `holdings_count` and the `price_meta` staleness flags come from the market service, so a stale valuation is always visible to the client
+- Every query is scoped to the caller; one user can never see another user's holdings
+
+**Status:** Implemented in Step 2.3
+
+---
+
+### GET /api/v1/portfolio/holdings   — Auth: User — Release: R1
+
+**Description:** Returns one page of the caller's holdings with valuations, newest purchase first.
+
+**Query parameters:**
+
+| Name | Type | Default | Rule |
+|---|---|---|---|
+| limit | integer | 20 | 1 to 100 |
+| offset | integer | 0 | 0 or more |
+
+**Response 200:**
+```json
+{
+  "items": [],
+  "total": 0,
+  "limit": 20,
+  "offset": 0
+}
+```
+
+`items` entries have the same shape as `holdings[]` in `GET /api/v1/portfolio`. `total` counts every holding owned by the caller, not just this page.
+
+**Errors:**
+- `UNAUTHENTICATED` (401) — As above
+- `VALIDATION_ERROR` (422) — `limit` or `offset` out of range
+- `PRICE_UNAVAILABLE` (503) — Holdings exist but no benchmark price can be served
+
+**Status:** Implemented in Step 2.3
+
+---
+
+### DELETE /api/v1/portfolio/holdings/{holding_id}   — Auth: User — Release: R1
+
+**Description:** Deletes one holding owned by the caller and returns the updated portfolio summary.
+
+**Response 200:** Same body as `GET /api/v1/portfolio`, recomputed after the deletion.
+
+**Errors:**
+- `UNAUTHENTICATED` (401) — As above
+- `NOT_FOUND` (404) — No such holding, or it belongs to another user. The two cases are deliberately indistinguishable so existence is never leaked
+- `VALIDATION_ERROR` (422) — `holding_id` is not a valid UUID
+- `PRICE_UNAVAILABLE` (503) — The deletion is committed first, so it persists even if the summary cannot then be priced
+
+**Status:** Implemented in Step 2.3
+
+---
+
 ## Chat
