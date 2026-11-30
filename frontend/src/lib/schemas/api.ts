@@ -78,3 +78,47 @@ export type ReadinessResponseParsed = z.infer<typeof ReadinessResponseSchema>;
 export type AuthSyncResponseParsed = z.infer<typeof AuthSyncResponseSchema>;
 export type ErrorResponseParsed = z.infer<typeof ErrorResponseSchema>;
 export type ErrorBodyParsed = z.infer<typeof ErrorBodySchema>;
+
+// ============================================================================
+// Financial Profile Schemas
+// ============================================================================
+
+export const RiskToleranceSchema = z.enum(["CONSERVATIVE", "MODERATE", "GROWTH"]);
+
+export const HorizonSchema = z.enum(["SHORT_TERM", "MEDIUM_TERM", "LONG_TERM"]);
+
+export const FinancialProfileUpsertSchema = z.object({
+  monthly_income: z
+    .number({ invalid_type_error: "Monthly income is required" })
+    .gt(0, "Monthly income must be greater than 0")
+    .lte(100_000_000, "Monthly income cannot exceed 100,000,000 PKR"),
+  monthly_expenses: z
+    .number({ invalid_type_error: "Monthly expenses are required" })
+    .min(0, "Monthly expenses cannot be negative")
+    .lte(100_000_000, "Monthly expenses cannot exceed 100,000,000 PKR"),
+  dependents: z
+    .number({ invalid_type_error: "Dependents count is required" })
+    .int("Dependents must be a whole number")
+    .min(0, "Dependents cannot be negative")
+    .max(20, "Dependents cannot exceed 20"),
+  existing_savings: z
+    .number({ invalid_type_error: "Existing savings are required" })
+    .min(0, "Existing savings cannot be negative")
+    .lte(10_000_000_000, "Existing savings cannot exceed 10,000,000,000 PKR"),
+  risk_tolerance: RiskToleranceSchema,
+  horizon: HorizonSchema,
+});
+
+export const FinancialProfileResponseSchema = z.object({
+  id: z.string().uuid(),
+  user_id: z.string().uuid(),
+  monthly_income: z.string(),
+  monthly_expenses: z.string(),
+  dependents: z.number().int(),
+  existing_savings: z.string(),
+  risk_tolerance: RiskToleranceSchema,
+  horizon: HorizonSchema,
+  updated_at: z.string(),
+});
+
+export type FinancialProfileResponseParsed = z.infer<typeof FinancialProfileResponseSchema>;

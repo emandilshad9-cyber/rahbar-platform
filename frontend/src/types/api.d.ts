@@ -1,27 +1,65 @@
 /**
- * API types for Rahbar backend.
- * Based on backend schemas at backend/app/schemas/
+ * Auto-generated API types from OpenAPI spec.
+ * Run `npm run gen:types` to regenerate.
+ * 
+ * Generated from: http://localhost:8000/openapi.json
+ * Generated at: 2026-11-30T14:44:50.936Z
  */
 
-// ============================================================================
-// Enums
-// ============================================================================
+export interface AuthSyncResponse {
+  user_id: string;
+  email: string | null;
+  role: UserRole;
+  has_profile: boolean;
+}
 
-export type UserRole = "USER" | "ADMIN";
+export interface FinancialProfileResponse {
+  id: string;
+  user_id: string;
+  monthly_income: string;
+  monthly_expenses: string;
+  dependents: number;
+  existing_savings: string;
+  risk_tolerance: RiskTolerance;
+  horizon: Horizon;
+  updated_at: string;
+}
 
-export type RiskTolerance = "CONSERVATIVE" | "MODERATE" | "GROWTH";
+export interface FinancialProfileUpsertRequest {
+  monthly_income: number | string;
+  monthly_expenses: number | string;
+  dependents: number;
+  existing_savings: number | string;
+  risk_tolerance: RiskTolerance;
+  horizon: Horizon;
+}
+
+export interface HTTPValidationError {
+  detail?: ValidationError[];
+}
+
+export interface HealthResponse {
+  status: "ok";
+}
 
 export type Horizon = "SHORT_TERM" | "MEDIUM_TERM" | "LONG_TERM";
 
-export type AssetClass = "GOLD" | "STOCK" | "PROPERTY" | "BUSINESS";
+export interface ReadinessResponse {
+  status: "ok";
+  checks: Record<string, string>;
+}
 
-export type EntryUnit = "TOLA" | "GRAM" | "TEN_GRAM" | "UNIT";
+export type RiskTolerance = "CONSERVATIVE" | "MODERATE" | "GROWTH";
 
-export type PriceSource = "SEED" | "LIVE_API" | "MANUAL";
+export type UserRole = "USER" | "ADMIN";
 
-export type MessageSender = "USER" | "AI";
-
-export type AuditStatus = "PENDING" | "VERIFIED_COMPLIANT" | "NEEDS_REFINEMENT";
+export interface ValidationError {
+  loc: string | number[];
+  msg: string;
+  type: string;
+  input?: unknown;
+  ctx?: Record<string, unknown>;
+}
 
 export type ErrorCode =
   | "VALIDATION_ERROR"
@@ -36,34 +74,6 @@ export type ErrorCode =
   | "PRICE_UNAVAILABLE"
   | "SERVICE_UNAVAILABLE";
 
-// ============================================================================
-// Health Check Responses
-// ============================================================================
-
-export interface HealthResponse {
-  status: "ok";
-}
-
-export interface ReadinessResponse {
-  status: "ok";
-  checks: Record<string, string>;
-}
-
-// ============================================================================
-// Auth Responses
-// ============================================================================
-
-export interface AuthSyncResponse {
-  user_id: string;
-  email: string | null;
-  role: UserRole;
-  has_profile: boolean;
-}
-
-// ============================================================================
-// Error Responses
-// ============================================================================
-
 export interface ErrorDetail {
   field: string;
   issue: string;
@@ -73,31 +83,5 @@ export interface ErrorBody {
   code: ErrorCode;
   message: string;
   request_id: string;
-  details?: ErrorDetail[];
-}
-
-export interface ErrorResponse {
-  error: ErrorBody;
-}
-
-// ============================================================================
-// API Paths
-// ============================================================================
-
-export interface ApiPaths {
-  "/health": {
-    get: {
-      response: HealthResponse;
-    };
-  };
-  "/health/ready": {
-    get: {
-      response: ReadinessResponse;
-    };
-  };
-  "/auth/sync": {
-    post: {
-      response: AuthSyncResponse;
-    };
-  };
+  details: ErrorDetail[];
 }
