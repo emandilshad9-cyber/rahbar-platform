@@ -102,8 +102,10 @@ class TestSanitization:
 
     @pytest.mark.parametrize("raw", [None, 42, ["gold"]])
     def test_non_string_is_rejected(self, raw):
-        with pytest.raises(AppError, match="must be a string"):
+        with pytest.raises(AppError) as exc_info:
             sanitize_query(raw, MAX_CHARS)
+
+        assert exc_info.value.details[0].issue == "Query must be a string"
 
     def test_unicode_is_preserved(self):
         assert sanitize_query("سونا gold", MAX_CHARS) == "سونا gold"
