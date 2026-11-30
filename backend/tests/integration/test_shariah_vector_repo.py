@@ -133,9 +133,7 @@ class TestIdempotentIngestion:
         populated.reset()
         assert populated.count() == 0
 
-        populated.upsert(
-            records_for(adapter, corpus_chunks), adapter.model_name, adapter.dimension
-        )
+        populated.upsert(records_for(adapter, corpus_chunks), adapter.model_name, adapter.dimension)
 
         assert populated.count() == len(corpus_chunks)
 

@@ -226,8 +226,7 @@ def build_embedding_adapter(
 
     if not allow_deterministic_fallback:
         raise EmbeddingError(
-            f"no embedding provider available for EMBEDDING_PROVIDER="
-            f"{settings.EMBEDDING_PROVIDER}"
+            f"no embedding provider available for EMBEDDING_PROVIDER={settings.EMBEDDING_PROVIDER}"
         )
 
     logger.warning(
