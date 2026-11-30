@@ -216,3 +216,11 @@ Returned when Firebase public key fetch fails.
 ---
 
 *(Additional endpoint contracts will be documented in their respective implementation steps)*
+
+## Profile
+
+## Market
+
+## Portfolio
+
+## Chat
