@@ -132,7 +132,7 @@ class TestLocalToday:
         )
 
     def test_naive_datetime_is_treated_as_utc(self):
-        assert market_service.local_today(datetime(2026, 11, 30, 6, 0)) == TODAY
+        assert market_service.local_today(NOW.replace(tzinfo=None)) == TODAY
 
 
 class TestLivePath:
@@ -237,7 +237,7 @@ class TestTtlCache:
         assert call_current(settings).source is PriceOrigin.LIVE_API
 
     def test_naive_created_at_is_treated_as_utc(self, settings, monkeypatch):
-        row = FakeRow(TODAY, Decimal("18000"), datetime(2026, 11, 30, 5, 59))
+        row = FakeRow(TODAY, Decimal("18000"), (NOW - timedelta(minutes=1)).replace(tzinfo=None))
         monkeypatch.setattr(market_service, "gold_price_history_repository", FakeRepo([row]))
 
         assert call_current(settings, gold=FailingGoldAdapter()).source is PriceOrigin.CACHE
@@ -403,9 +403,7 @@ class TestHistoryEndpointLogic:
 
     def test_points_are_ascending_by_date(self, monkeypatch):
         self.seed(monkeypatch, 40)
-        response = market_service.get_gold_history(
-            FakeSession(), HistoryRange.ONE_MONTH, now=NOW
-        )
+        response = market_service.get_gold_history(FakeSession(), HistoryRange.ONE_MONTH, now=NOW)
         dates = [p.date for p in response.points]
 
         assert dates == sorted(dates)

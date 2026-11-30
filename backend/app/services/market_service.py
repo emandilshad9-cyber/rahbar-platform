@@ -147,9 +147,7 @@ def get_current_gold_price(
 
     today_row = gold_price_history_repository.get_by_date(session, today)
     if today_row is not None and _is_fresh(today_row, settings.GOLD_PRICE_TTL_SECONDS, moment):
-        return _build_response(
-            session, today_row, PriceOrigin.CACHE, is_stale=False, today=today
-        )
+        return _build_response(session, today_row, PriceOrigin.CACHE, is_stale=False, today=today)
 
     try:
         gold_quote = gold_adapter.fetch()

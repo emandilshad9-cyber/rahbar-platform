@@ -17,7 +17,7 @@ FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 METALS_FIXTURE = FIXTURES / "metals_dev_latest_raw.json"
 ER_API_FIXTURE = FIXTURES / "er_api_latest_raw.json"
 
-SECRET_KEY = "super-secret-key-12345"
+FAKE_GOLD_API_KEY = "fake-provider-credential-12345"
 
 
 def load_fixture(path: Path) -> dict:
@@ -156,7 +156,7 @@ class TestMockAdapters:
 
 class TestLiveAdaptersSatisfyProtocols:
     def test_metals_dev_adapter_is_a_gold_adapter(self):
-        adapter = gold_price.MetalsDevGoldAdapter(api_key=SECRET_KEY)
+        adapter = gold_price.MetalsDevGoldAdapter(api_key=FAKE_GOLD_API_KEY)
 
         assert isinstance(adapter, gold_price.GoldPriceAdapter)
 
@@ -179,7 +179,7 @@ class TestProviderFactory:
             DATABASE_URL="postgresql+psycopg://rahbar:rahbar@localhost:5432/rahbar",
             FIREBASE_PROJECT_ID="test-project",
             GOLD_PROVIDER="metals_dev",
-            GOLD_API_KEY=SECRET_KEY,
+            GOLD_API_KEY=FAKE_GOLD_API_KEY,
         )
 
         assert isinstance(
@@ -202,11 +202,11 @@ class TestHttpFailureHandling:
     def assert_no_secret_anywhere(self, caplog, error: ProviderError) -> None:
         logged = "\n".join(record.getMessage() for record in caplog.records)
         logged += "\n".join(str(record.__dict__) for record in caplog.records)
-        assert SECRET_KEY not in logged
+        assert FAKE_GOLD_API_KEY not in logged
         assert "api_key" not in logged
         assert "metals.dev/v1" not in logged
-        assert SECRET_KEY not in str(error)
-        assert SECRET_KEY not in error.message
+        assert FAKE_GOLD_API_KEY not in str(error)
+        assert FAKE_GOLD_API_KEY not in error.message
         assert "api_key" not in error.message
 
     @pytest.mark.parametrize(
@@ -223,7 +223,7 @@ class TestHttpFailureHandling:
             raise exception
 
         monkeypatch.setattr(httpx.Client, "get", raise_error)
-        adapter = gold_price.MetalsDevGoldAdapter(api_key=SECRET_KEY, sleep=no_sleep)
+        adapter = gold_price.MetalsDevGoldAdapter(api_key=FAKE_GOLD_API_KEY, sleep=no_sleep)
 
         with caplog.at_level(logging.WARNING), pytest.raises(ProviderError) as exc_info:
             adapter.fetch()
@@ -238,7 +238,7 @@ class TestHttpFailureHandling:
             )
 
         monkeypatch.setattr(httpx.Client, "get", fake_get)
-        adapter = gold_price.MetalsDevGoldAdapter(api_key=SECRET_KEY, sleep=no_sleep)
+        adapter = gold_price.MetalsDevGoldAdapter(api_key=FAKE_GOLD_API_KEY, sleep=no_sleep)
 
         with caplog.at_level(logging.WARNING), pytest.raises(ProviderError) as exc_info:
             adapter.fetch()
@@ -253,7 +253,7 @@ class TestHttpFailureHandling:
             )
 
         monkeypatch.setattr(httpx.Client, "get", fake_get)
-        adapter = gold_price.MetalsDevGoldAdapter(api_key=SECRET_KEY, sleep=no_sleep)
+        adapter = gold_price.MetalsDevGoldAdapter(api_key=FAKE_GOLD_API_KEY, sleep=no_sleep)
 
         with caplog.at_level(logging.WARNING), pytest.raises(ProviderError) as exc_info:
             adapter.fetch()
@@ -265,7 +265,7 @@ class TestHttpFailureHandling:
             raise httpx.ConnectTimeout("connecting to https://api.metals.dev?api_key=LEAK")
 
         monkeypatch.setattr(httpx.Client, "get", raise_error)
-        adapter = gold_price.MetalsDevGoldAdapter(api_key=SECRET_KEY, sleep=no_sleep)
+        adapter = gold_price.MetalsDevGoldAdapter(api_key=FAKE_GOLD_API_KEY, sleep=no_sleep)
 
         with caplog.at_level(logging.WARNING), pytest.raises(ProviderError):
             adapter.fetch()
@@ -297,7 +297,7 @@ class TestHttpFailureHandling:
         monkeypatch.setattr(httpx.Client, "get", raise_error)
 
         with pytest.raises(ProviderError):
-            gold_price.MetalsDevGoldAdapter(api_key=SECRET_KEY, sleep=no_sleep).fetch()
+            gold_price.MetalsDevGoldAdapter(api_key=FAKE_GOLD_API_KEY, sleep=no_sleep).fetch()
 
         assert calls["count"] == provider_http.MAX_ATTEMPTS
 
@@ -314,7 +314,7 @@ class TestHttpFailureHandling:
             )
 
         monkeypatch.setattr(httpx.Client, "get", flaky_get)
-        quote = gold_price.MetalsDevGoldAdapter(api_key=SECRET_KEY, sleep=no_sleep).fetch()
+        quote = gold_price.MetalsDevGoldAdapter(api_key=FAKE_GOLD_API_KEY, sleep=no_sleep).fetch()
 
         assert quote.usd_per_oz == Decimal("3653.235")
         assert calls["count"] == 2
@@ -341,7 +341,7 @@ class TestHttpFailureHandling:
             )
 
         monkeypatch.setattr(httpx.Client, "get", fake_get)
-        quote = gold_price.MetalsDevGoldAdapter(api_key=SECRET_KEY, sleep=no_sleep).fetch()
+        quote = gold_price.MetalsDevGoldAdapter(api_key=FAKE_GOLD_API_KEY, sleep=no_sleep).fetch()
 
         assert isinstance(quote.usd_per_oz, Decimal)
         assert quote.usd_per_oz == Decimal("3653.235")
