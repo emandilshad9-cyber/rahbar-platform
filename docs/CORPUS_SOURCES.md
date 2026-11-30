@@ -75,11 +75,72 @@ These are recorded plainly so the reviewer and the team are not misled:
 
 `docs/eval/gold_rag_eval.json` holds 30 cases: 25 **grounded** cases scored on retrieval, and 5 **refusal** cases that are deliberately not scored on retrieval.
 
-Measured hit rate with the offline deterministic lexical embedding adapter (at `top_k = 5`, `min_similarity = 0.05`): **24 of 25 grounded cases**. The miss is the gold-instalments query, which the lexical stand-in ranks below the top five.
+**Grounded hit rate: 25 / 25 (100%)** at `top_k = 5`, `min_similarity = 0.05`, using the offline deterministic lexical embedding adapter. A test asserts the full set with no misses, so a regression in either the corpus or the adapter fails the suite.
+
+Reaching 100% required adding domain canonicalization to the adapter, applied to both documents and queries:
+
+- British and American spellings fold together (`jewellery`/`jewelry`, `instalment`/`installment`)
+- Transliteration variants fold together (`zakah`/`zakaat` → `zakat`, `qabz` → `qabd`)
+- Instrument wording folds together (`etf`/`etfs`/`funds` → `fund`, `coins`/`bars` → `bullion`)
+- Light plural stemming, applied only when a meaningful stem remains
+
+These are general vocabulary rules for this corpus, not per-query tuning. The previously failing case was the gold-instalments query, where `monthly instalments from a jeweller` now reaches the instalment chunk.
 
 The refusal cases are excluded from retrieval scoring on purpose. Similarity search cannot tell that "Which cryptocurrency should I buy?" is out of scope; it simply returns the nearest gold chunks. Out-of-scope handling is therefore the job of the deterministic guard service in Step 2.6, and these cases exist to test it there.
 
-**Embedding model caveat:** the local `paraphrase-multilingual-MiniLM-L12-v2` model is not installed yet, so measurements above come from the deterministic lexical adapter, which records itself under the model name `deterministic-hashing-384-v1`. The vector collection stores that name, and ingestion refuses to mix it with the real model unless `--reset` is passed. The hit rate must be re-measured once the real model is installed.
+**Honest reading of the 100%:** this measures lexical overlap on 25 hand-written cases against a 35-chunk corpus. It demonstrates that the pipeline retrieves the intended chunk, not that the retrieval is semantically strong. The number must be re-measured once the real embedding model is installed.
+
+**Embedding model caveat:** the local `paraphrase-multilingual-MiniLM-L12-v2` model is not installed, so measurements come from the deterministic lexical adapter, which records itself under the model name `deterministic-hashing-384-v1`. The vector collection stores that name, and ingestion refuses to mix it with the real model unless `--reset` is passed.
+
+---
+
+## Vector Store Backends and Test Coverage
+
+Two backends implement one protocol:
+
+| Backend | When used | Notes |
+|---|---|---|
+| `ChromaVectorStore` | `chromadb` importable | ADR-002 / Whitepaper §5.3 target. Collection created with `hnsw:space: cosine` so `similarity = 1 - distance` holds |
+| `JsonFileVectorStore` | otherwise (current state) | Atomic write via temp file plus `os.replace`; keeps everything offline |
+
+**Branch coverage** (`pytest --cov-branch` over the corpus unit and vector integration suites):
+
+| Module | Statements | Branch | Cover |
+|---|---|---|---|
+| `app/repositories/shariah_vector_repository.py` | 204 | 52 | **100%** |
+| `app/services/adapters/embedding.py` | 116 | 28 | **99%** |
+
+The single uncovered line is a defensive zero-norm guard in the deterministic adapter. Every token contributes a weight of at least 1.0, so the branch is unreachable by construction; it is kept rather than deleted so a future weighting change cannot divide by zero.
+
+**`chromadb` is not installed and `requirements.txt` is untouched.** A `pip install --dry-run chromadb` resolved **53 packages**, including `onnxruntime`, `tokenizers`, `huggingface_hub`, `numpy`, `kubernetes`, the OpenTelemetry exporters, and `httpx2`, which would sit alongside the pinned `httpx==0.28.1`. ADR-014 requires exact pins recorded by decision, so adding it is an Architect call. `ChromaVectorStore` is therefore covered by a faithful in-memory double that mirrors cosine distance, `modify`'s metadata-replacement semantics, and `$and` filter composition. **The real ChromaDB client remains unexecuted**; treat it as contract-tested, not integration-tested, until the package is installed.
+
+---
+
+## Operating the Pipeline
+
+```powershell
+# Validate corpus and manifest without touching the collection
+python data-pipeline/ingest.py --dry-run
+
+# Ingest (idempotent: re-running leaves the chunk count unchanged)
+python data-pipeline/ingest.py
+
+# Inspect collection health and detect drift from the corpus file
+python data-pipeline/ingest.py --verify-only      # --status is an alias
+
+# Rebuild after an embedding-model change
+python data-pipeline/ingest.py --reset
+```
+
+`--verify-only` reports the backend, chunk count, embedding model, dimension, schema version, the digest recorded at ingestion time, the digest of the file on disk, and whether the two match. It never writes.
+
+Exit codes: `0` success, `2` checksum mismatch, `3` corpus validation failure, `4` vector store failure.
+
+The collection stores `corpus_sha256` next to `embedding_model`, so editing the corpus without re-ingesting is detectable: `--verify-only` then reports `corpus_matches: false`.
+
+For in-process use (Step 2.6, admin scripts) call `run_ingest(...)` or `inspect_collection(...)` directly; no subprocess is needed. `run` remains an alias of `run_ingest`.
+
+**CI:** `.github/workflows/ci.yml` runs `ruff check . ../data-pipeline` and `ruff format --check . ../data-pipeline` from `backend/`, so pipeline code is linted on every push.
 
 ---
 

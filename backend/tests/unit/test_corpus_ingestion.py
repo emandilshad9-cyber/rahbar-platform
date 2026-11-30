@@ -27,6 +27,7 @@ from app.services.adapters.embedding import (
     EmbeddingError,
     LocalSentenceTransformerAdapter,
     build_embedding_adapter,
+    canonicalize,
     cosine_similarity,
     tokenize,
 )
@@ -713,3 +714,213 @@ class TestEvalSetSchema:
                 "preferred_citation_topics", []
             ):
                 assert topic in topics, f"{case['case_id']} references unknown topic {topic}"
+
+
+class FakeSentenceTransformerModel:
+    """Stand-in for a loaded sentence-transformers model."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.encode_calls: list[dict] = []
+
+    def get_sentence_embedding_dimension(self) -> int:
+        return 4
+
+    def encode(self, texts, normalize_embeddings):
+        self.encode_calls.append(
+            {"texts": list(texts), "normalize_embeddings": normalize_embeddings}
+        )
+        return [[0.5, 0.5, 0.5, 0.5] for _ in texts]
+
+
+class FakeSentenceTransformersModule:
+    """Minimal module object exposing SentenceTransformer."""
+
+    def __init__(self) -> None:
+        self.created: list[FakeSentenceTransformerModel] = []
+
+    def SentenceTransformer(self, name: str):  # noqa: N802
+        model = FakeSentenceTransformerModel(name)
+        self.created.append(model)
+        return model
+
+
+@pytest.fixture
+def fake_sentence_transformers(monkeypatch):
+    """Install a sentence-transformers double so the real adapter can run."""
+    module = FakeSentenceTransformersModule()
+    monkeypatch.setitem(sys.modules, "sentence_transformers", module)
+    return module
+
+
+class TestLocalSentenceTransformerAdapterWithDouble:
+    """Exercises the real adapter's contract without the heavy dependency."""
+
+    def test_adapter_loads_the_named_model(self, fake_sentence_transformers):
+        adapter = LocalSentenceTransformerAdapter("paraphrase-multilingual-MiniLM-L12-v2")
+
+        assert adapter.model_name == "paraphrase-multilingual-MiniLM-L12-v2"
+        assert fake_sentence_transformers.created[0].name == adapter.model_name
+
+    def test_dimension_comes_from_the_model(self, fake_sentence_transformers):
+        adapter = LocalSentenceTransformerAdapter("m")
+
+        assert adapter.dimension == 4
+
+    def test_satisfies_the_protocol(self, fake_sentence_transformers):
+        assert isinstance(LocalSentenceTransformerAdapter("m"), EmbeddingAdapter)
+
+    def test_embed_documents_requests_normalised_vectors(self, fake_sentence_transformers):
+        adapter = LocalSentenceTransformerAdapter("m")
+
+        vectors = adapter.embed_documents(["gold", "zakat"])
+
+        assert vectors == [[0.5, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]]
+        call = fake_sentence_transformers.created[0].encode_calls[0]
+        assert call["normalize_embeddings"] is True
+        assert call["texts"] == ["gold", "zakat"]
+
+    def test_embed_query_returns_a_single_vector(self, fake_sentence_transformers):
+        adapter = LocalSentenceTransformerAdapter("m")
+
+        vector = adapter.embed_query("gold")
+
+        assert vector == [0.5, 0.5, 0.5, 0.5]
+        assert fake_sentence_transformers.created[0].encode_calls[0]["texts"] == ["gold"]
+
+    def test_values_are_converted_to_plain_floats(self, fake_sentence_transformers):
+        vector = LocalSentenceTransformerAdapter("m").embed_query("gold")
+
+        assert all(isinstance(value, float) for value in vector)
+
+    def test_factory_returns_the_real_adapter_when_available(
+        self, fake_sentence_transformers, settings_factory
+    ):
+        settings = settings_factory(
+            DATABASE_URL="postgresql+psycopg://rahbar:rahbar@localhost:5432/rahbar",
+            FIREBASE_PROJECT_ID="test-project",
+        )
+
+        adapter = build_embedding_adapter(settings)
+
+        assert isinstance(adapter, LocalSentenceTransformerAdapter)
+        assert adapter.model_name == settings.EMBEDDING_MODEL
+
+
+class TestEmbeddingFactoryApiProvider:
+    def settings(self, settings_factory):
+        return settings_factory(
+            DATABASE_URL="postgresql+psycopg://rahbar:rahbar@localhost:5432/rahbar",
+            FIREBASE_PROJECT_ID="test-project",
+            EMBEDDING_PROVIDER="api",
+        )
+
+    def test_api_provider_falls_back_with_a_warning(self, settings_factory, caplog):
+        with caplog.at_level(logging.WARNING):
+            adapter = build_embedding_adapter(self.settings(settings_factory))
+
+        assert adapter.model_name == DETERMINISTIC_MODEL_NAME
+        assert any("deterministic" in record.getMessage() for record in caplog.records)
+
+    def test_api_provider_refuses_without_fallback(self, settings_factory):
+        with pytest.raises(EmbeddingError, match="no embedding provider"):
+            build_embedding_adapter(
+                self.settings(settings_factory), allow_deterministic_fallback=False
+            )
+
+
+class TestCanonicalization:
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("instalments", "instalment"),
+            ("installment", "instalment"),
+            ("installments", "instalment"),
+            ("zakah", "zakat"),
+            ("zakaat", "zakat"),
+            ("jewelry", "jewellery"),
+            ("jeweller", "jewellery"),
+            ("etf", "fund"),
+            ("etfs", "fund"),
+            ("coins", "bullion"),
+            ("bars", "bullion"),
+            ("karat", "purity"),
+            ("deferred", "deferment"),
+            ("threshold", "nisab"),
+            ("bitcoin", "cryptocurrency"),
+        ],
+    )
+    def test_known_variants_fold_together(self, raw, expected):
+        assert canonicalize(raw) == expected
+
+    def test_british_and_american_spellings_agree(self):
+        assert canonicalize("jewellery") == canonicalize("jewelry")
+        assert canonicalize("instalment") == canonicalize("installment")
+
+    def test_plurals_are_stemmed(self):
+        assert canonicalize("providers") == "provider"
+        assert canonicalize("charges") == "charge"
+
+    def test_short_words_keep_their_form(self):
+        assert canonicalize("gas") == "gas"
+
+    def test_unknown_words_pass_through(self):
+        assert canonicalize("peshawar") == "peshawar"
+
+    def test_canonicalization_is_idempotent(self):
+        for token in ("instalments", "zakah", "etfs", "coins"):
+            once = canonicalize(token)
+            assert canonicalize(once) == once
+
+    def test_tokenize_applies_canonicalization(self):
+        tokens = tokenize("Monthly instalments at the jeweller for zakah")
+
+        assert "instalment" in tokens
+        assert "jewellery" in tokens
+        assert "zakat" in tokens
+
+    def test_tokenize_is_deterministic(self):
+        text = "Buying gold in monthly instalments from a jeweller"
+
+        assert tokenize(text) == tokenize(text)
+
+
+class TestJsonStoreErrorPaths:
+    def test_unreadable_json_is_reported(self, tmp_path):
+        store = JsonFileVectorStore(tmp_path)
+        store.path.parent.mkdir(parents=True, exist_ok=True)
+        store.path.write_text("{ this is not json", encoding="utf-8")
+
+        with pytest.raises(VectorStoreError, match="cannot read"):
+            store.count()
+
+    def test_describe_is_none_when_model_is_absent(self, tmp_path):
+        store = JsonFileVectorStore(tmp_path)
+        store.path.parent.mkdir(parents=True, exist_ok=True)
+        store.path.write_text(
+            json.dumps({"records": {}, "embedding_model": None}), encoding="utf-8"
+        )
+
+        assert store.describe() is None
+
+    def test_failed_save_removes_the_temporary_file(self, tmp_path, monkeypatch):
+        store = JsonFileVectorStore(tmp_path)
+        adapter = DeterministicEmbeddingAdapter(dimension=8)
+        record = VectorRecord(
+            chunk_id="c0",
+            document="gold",
+            embedding=adapter.embed_query("gold")[:8],
+            metadata={},
+        )
+
+        def explode(*_args, **_kwargs):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(json, "dump", explode)
+
+        with pytest.raises(OSError, match="disk full"):
+            store.upsert([record], adapter.model_name, 8)
+
+        leftovers = list(tmp_path.glob(".shariah_corpus_*"))
+        assert leftovers == []
+        assert not store.path.exists()
