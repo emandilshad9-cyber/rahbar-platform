@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.enums import AssetClass, EntryUnit
 from app.models.portfolio_holding import PortfolioHolding
@@ -70,6 +70,16 @@ def list_for_user(
         .offset(offset)
     )
     return list(session.scalars(stmt))
+
+
+def count_for_user(session: Session, user_id: uuid.UUID) -> int:
+    """Count holdings for a user."""
+    stmt = (
+        select(func.count())
+        .select_from(PortfolioHolding)
+        .where(PortfolioHolding.user_id == user_id)
+    )
+    return session.scalar(stmt) or 0
 
 
 def delete_for_user(session: Session, holding_id: uuid.UUID, user_id: uuid.UUID) -> bool:
