@@ -16,6 +16,7 @@ from app.core.errors import AppError
 from app.repositories.shariah_vector_repository import RetrievedChunk
 from app.services import prompt_builder, rag_service
 from app.services.adapters import llm as llm_adapters
+from app.services.adapters.embedding import DeterministicEmbeddingAdapter
 from app.services.adapters.llm import (
     MOCK_MODEL_NAME,
     ChatCompletionAdapter,
@@ -25,7 +26,6 @@ from app.services.adapters.llm import (
     build_llm_adapter,
     complete_with_structure,
 )
-from app.services.adapters.embedding import DeterministicEmbeddingAdapter
 from app.services.rag_service import ChatDependencies
 from app.services.rate_limiter import RateLimiter
 
@@ -316,9 +316,7 @@ class TestMockLlmAdapter:
 
 class TestStructureEnforcement:
     def test_well_formed_answer_needs_no_repair(self):
-        text, repaired, ok = complete_with_structure(
-            MockShariahLlmAdapter(), "sys", "prompt", 30
-        )
+        text, repaired, ok = complete_with_structure(MockShariahLlmAdapter(), "sys", "prompt", 30)
 
         assert ok is True
         assert repaired is False
@@ -361,9 +359,7 @@ class TestGeminiAdapter:
         assert GeminiHttpAdapter(FAKE_KEY, "gemini-2.0-flash").model_name == "gemini-2.0-flash"
 
     def test_successful_completion_is_parsed(self, monkeypatch):
-        body = json.dumps(
-            {"candidates": [{"content": {"parts": [{"text": "structured answer"}]}}]}
-        )
+        body = json.dumps({"candidates": [{"content": {"parts": [{"text": "structured answer"}]}}]})
 
         def fake_post(self, url, params=None, json=None):
             return httpx.Response(
@@ -378,9 +374,16 @@ class TestGeminiAdapter:
 
     @pytest.mark.parametrize(
         "body",
-        ["", "   ", "not json", "{}", '{"candidates": []}', '{"candidates": [{}]}',
-         '{"candidates": [{"content": {"parts": []}}]}',
-         '{"candidates": [{"content": {"parts": [{"text": "  "}]}}]}'],
+        [
+            "",
+            "   ",
+            "not json",
+            "{}",
+            '{"candidates": []}',
+            '{"candidates": [{}]}',
+            '{"candidates": [{"content": {"parts": []}}]}',
+            '{"candidates": [{"content": {"parts": [{"text": "  "}]}}]}',
+        ],
     )
     def test_malformed_bodies_raise_llm_error(self, monkeypatch, body):
         def fake_post(self, url, params=None, json=None):
@@ -515,9 +518,7 @@ class TestRetrieval:
         assert sources[0].review_status == "DRAFT"
 
     def test_snippets_are_truncated(self, settings):
-        long_chunk = RetrievedChunk(
-            chunk_id="x", document="g" * 900, metadata={}, similarity=0.5
-        )
+        long_chunk = RetrievedChunk(chunk_id="x", document="g" * 900, metadata={}, similarity=0.5)
 
         sources = rag_service.retrieve_sources(deps_for(settings, [long_chunk]), "s", None)
 

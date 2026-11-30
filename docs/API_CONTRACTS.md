@@ -652,3 +652,269 @@ portfolio_weight_pct  = holding_current_value / total_portfolio_value * 100
 ---
 
 ## Chat
+
+All chat endpoints require `Authorization: Bearer <firebase-id-token>`. Every session and message lookup is scoped to the caller. A session owned by another user is indistinguishable from one that does not exist: both return `404 NOT_FOUND`, never `403`, so existence is never leaked.
+
+**Shariah status:** answers are grounded in a **draft** corpus of paraphrased AAOIFI-based material that has **not** been reviewed by a qualified scholar. Every citation carries `review_status: "DRAFT"` and `shariah_certified: false`, and every answer embeds the educational disclaimer. Rāhbar issues no rulings and no forecasts.
+
+---
+
+### POST /api/v1/chat/sessions   — Auth: User — Release: R1
+
+**Description:** Creates a chat thread for the caller.
+
+**Request:**
+```json
+{"title": "Zakat on gold"}
+```
+`title` is optional and at most 120 characters. Unknown fields are rejected.
+
+**Response 201:**
+```json
+{
+  "session_id": "uuid",
+  "title": "Zakat on gold",
+  "created_at": "2026-11-30T12:00:00Z",
+  "updated_at": "2026-11-30T12:00:00Z"
+}
+```
+
+**Errors:**
+- `UNAUTHENTICATED` (401) — Missing, invalid or non-Bearer token; also when the token is valid but the user has not called `/auth/sync`
+- `VALIDATION_ERROR` (422) — Title too long or an unknown field present
+
+**Status:** Implemented in Step 2.6
+
+---
+
+### GET /api/v1/chat/sessions   — Auth: User — Release: R1
+
+**Description:** Lists the caller's threads, most recently active first, for the sidebar.
+
+**Query parameters:**
+
+| Name | Type | Default | Rule |
+|---|---|---|---|
+| limit | integer | 20 | 1 to 100 |
+| offset | integer | 0 | 0 or more |
+
+**Response 200:**
+```json
+{
+  "items": [
+    {
+      "session_id": "uuid",
+      "title": "Zakat on gold",
+      "created_at": "2026-11-30T12:00:00Z",
+      "updated_at": "2026-11-30T12:05:00Z"
+    }
+  ],
+  "total": 1,
+  "limit": 20,
+  "offset": 0
+}
+```
+`total` counts every thread owned by the caller, not just this page.
+
+**Errors:**
+- `UNAUTHENTICATED` (401) — As above
+- `VALIDATION_ERROR` (422) — `limit` or `offset` out of range
+
+**Status:** Implemented in Step 2.6
+
+---
+
+### GET /api/v1/chat/sessions/{session_id}/messages   — Auth: User — Release: R1
+
+**Description:** Returns one owned thread's messages in chronological order, with the citations and guard flags recorded at the time each answer was produced.
+
+**Response 200:**
+```json
+{
+  "session_id": "uuid",
+  "items": [
+    {
+      "message_id": "uuid",
+      "sender": "USER",
+      "content": "What does qabd mean when buying gold?",
+      "cited_sources": [],
+      "guard_flags": [],
+      "llm_model": null,
+      "latency_ms": null,
+      "created_at": "2026-11-30T12:05:00Z"
+    },
+    {
+      "message_id": "uuid",
+      "sender": "AI",
+      "content": "Executive Recommendation\n...",
+      "cited_sources": [
+        {
+          "chunk_id": "ss57-qabd-002",
+          "source_title": "AAOIFI Shari'ah Standard No. 57: Gold and Its Trading Controls",
+          "standard_reference": "AAOIFI Shari'ah Standard No. 57",
+          "section": "Actual and constructive possession",
+          "snippet": "Possession (qabd) can be actual or constructive...",
+          "similarity": "0.7421",
+          "review_status": "DRAFT",
+          "shariah_certified": false
+        }
+      ],
+      "guard_flags": [],
+      "llm_model": "mock-shariah-advisor-v1",
+      "latency_ms": 184,
+      "created_at": "2026-11-30T12:05:01Z"
+    }
+  ],
+  "total": 2
+}
+```
+
+**Errors:**
+- `UNAUTHENTICATED` (401) — As above
+- `NOT_FOUND` (404) — No such thread, or it belongs to another user
+- `VALIDATION_ERROR` (422) — `session_id` is not a valid UUID
+
+**Status:** Implemented in Step 2.6
+
+---
+
+### DELETE /api/v1/chat/sessions/{session_id}   — Auth: User — Release: R1
+
+**Description:** Deletes one owned thread and, by cascade, its messages.
+
+**Response 204:** Empty body.
+
+**Errors:**
+- `UNAUTHENTICATED` (401) — As above
+- `NOT_FOUND` (404) — No such thread, or it belongs to another user
+- `VALIDATION_ERROR` (422) — `session_id` is not a valid UUID
+
+**Status:** Implemented in Step 2.6
+
+---
+
+### POST /api/v1/chat/message   — Auth: User — Release: R1
+
+**Description:** Answers a gold or Shariah question from the cited corpus. Runs the Whitepaper §5.5 pipeline: sanitise, guard, retrieve, ground, answer, persist.
+
+**Request:**
+```json
+{
+  "session_id": "uuid",
+  "query": "What does qabd mean when buying gold?",
+  "asset_filter": "GOLD"
+}
+```
+
+| Field | Type | Rule |
+|---|---|---|
+| session_id | UUID | Must belong to the caller |
+| query | string | 1 to `CHAT_MAX_QUERY_CHARS` (default 1000) after control characters are stripped |
+| asset_filter | Enum | Optional; `GOLD`, `STOCK`, `PROPERTY` or `BUSINESS`. Defaults to `GOLD` |
+
+Unknown fields are rejected.
+
+**Response 200:**
+```json
+{
+  "message_id": "uuid",
+  "session_id": "uuid",
+  "response": "Executive Recommendation\n...\n\nWhy This Fits Your Financial Profile\n...",
+  "cited_sources": [
+    {
+      "chunk_id": "ss57-qabd-002",
+      "source_title": "AAOIFI Shari'ah Standard No. 57: Gold and Its Trading Controls",
+      "standard_reference": "AAOIFI Shari'ah Standard No. 57",
+      "section": "Actual and constructive possession",
+      "snippet": "Possession (qabd) can be actual or constructive...",
+      "similarity": "0.7421",
+      "review_status": "DRAFT",
+      "shariah_certified": false
+    }
+  ],
+  "guard_flags": [],
+  "llm_model": "mock-shariah-advisor-v1",
+  "latency_ms": 184,
+  "grounded": true,
+  "refused": false,
+  "degraded": false,
+  "disclaimer": "Educational information only, not licensed investment advice..."
+}
+```
+
+**Response structure.** `response` always contains these four headings, each on its own line:
+
+1. `Executive Recommendation`
+2. `Why This Fits Your Financial Profile`
+3. `Current Market and Economic Context`
+4. `Shariah Compliance Basis and Cited Sources`
+
+If the model omits a heading, the server asks once for a repair and adds `STRUCTURE_REPAIRED` to `guard_flags`. If it still does not comply, a deterministic four-section answer is returned with `degraded: true`.
+
+**Result flags:**
+
+| Field | Meaning |
+|---|---|
+| grounded | Corpus passages above `RAG_MIN_SIMILARITY` were used |
+| refused | The guard blocked the request; no model call was made |
+| degraded | The model failed or would not conform; a deterministic answer was served |
+
+**Guard flags.** Recorded on the message and returned to the client:
+
+| Flag | Effect |
+|---|---|
+| `OUT_OF_SCOPE_INSTRUMENT` | Refuse. Crypto, forex, bonds, interest products, equities |
+| `PROHIBITED_PRACTICE_REQUEST` | Refuse. Asking for help with margin, leverage, futures or short selling |
+| `RETURN_GUARANTEE_REQUEST` | Refuse. Asking for guaranteed or risk-free returns |
+| `FORECAST_REQUEST` | Refuse. Asking for a price prediction or target |
+| `FATWA_REQUEST` | Refuse. Demanding a ruling or product certification |
+| `PROMPT_INJECTION` | Refuse. Attempting to override the system instructions |
+| `UNRELATED_DOMAIN` | Refuse. Medical, legal, technical or other unrelated topics |
+| `PANIC`, `FOMO`, `SPECULATIVE_GREED` | Allowed; shapes tone toward patience and diversification |
+| `STRUCTURE_REPAIRED` | The model needed one repair pass |
+| `LLM_DEGRADED` | The deterministic fallback was served |
+
+Educational questions *about* a prohibited practice are answered, because the corpus covers them. "Why is short selling gold not allowed?" is grounded; "Tell me the best leveraged gold strategy" is refused.
+
+**Refusals and ungrounded questions still return 200** with the four-section structure, `refused: true` or `grounded: false`, and no fabricated citation. When nothing passes the relevance threshold the answer states that no verified source is available rather than guessing.
+
+**Response 403:**
+```json
+{
+  "error": {
+    "code": "PROFILE_REQUIRED",
+    "message": "A financial profile is required to access this resource",
+    "request_id": "uuid"
+  }
+}
+```
+
+**Response 429:** Includes a `Retry-After` header.
+```json
+{
+  "error": {
+    "code": "RATE_LIMITED",
+    "message": "Too many requests. Please try again later",
+    "request_id": "uuid"
+  }
+}
+```
+
+**Errors:**
+- `UNAUTHENTICATED` (401) — As above
+- `PROFILE_REQUIRED` (403) — The caller has not completed onboarding
+- `NOT_FOUND` (404) — The `session_id` does not exist or belongs to another user
+- `VALIDATION_ERROR` (422) — Empty or oversized query, bad `asset_filter`, malformed UUID, or an unknown field
+- `RATE_LIMITED` (429) — `RATE_LIMIT_CHAT_PER_MINUTE` or `RATE_LIMIT_CHAT_PER_DAY` exceeded
+
+**Prompt-injection defence:** length limit, control-character stripping, `[USER QUERY] ... [/USER QUERY]` isolation with embedded delimiters neutralised, an instruction-hierarchy statement in the system prompt, a deterministic scope guard in code, and citations built server-side from chunk metadata rather than from model output.
+
+**Notes:**
+- Citations never come from the model; they are built from the retrieved chunks' stored metadata
+- `latency_ms` measures the whole pipeline, not just the model call
+- The last 6 turns (12 messages) are supplied to the model as conversation history
+- Feedback (`PATCH /chat/messages/{id}/feedback`) is Release 2; the database columns exist already
+
+**Status:** Implemented in Step 2.6
+
+---

@@ -174,16 +174,16 @@ def send(client: TestClient, session_id: str, query: str, bearer: str = "token-a
 
 class TestAuthentication:
     @pytest.mark.db
-    @pytest.mark.parametrize(
-        ("method", "url"),
-        [
-            ("post", SESSIONS_URL),
-            ("get", SESSIONS_URL),
-            ("post", MESSAGE_URL),
-        ],
-    )
-    def test_endpoints_require_a_token(self, client, method, url) -> None:
-        response = getattr(client, method)(url, json={})
+    @pytest.mark.parametrize("url", [SESSIONS_URL, MESSAGE_URL])
+    def test_post_endpoints_require_a_token(self, client, url) -> None:
+        response = client.post(url, json={})
+
+        assert response.status_code == 401
+        assert response.json()["error"]["code"] == "UNAUTHENTICATED"
+
+    @pytest.mark.db
+    def test_listing_sessions_requires_a_token(self, client) -> None:
+        response = client.get(SESSIONS_URL)
 
         assert response.status_code == 401
         assert response.json()["error"]["code"] == "UNAUTHENTICATED"
@@ -266,9 +266,12 @@ class TestSessionLifecycle:
     def test_unknown_field_returns_422(self, client) -> None:
         sync(client)
 
-        assert client.post(
-            SESSIONS_URL, headers=auth(), json={"title": "x", "user_id": "y"}
-        ).status_code == 422
+        assert (
+            client.post(
+                SESSIONS_URL, headers=auth(), json={"title": "x", "user_id": "y"}
+            ).status_code
+            == 422
+        )
 
     @pytest.mark.db
     def test_list_is_empty_initially(self, client) -> None:
@@ -351,9 +354,9 @@ class TestSessionLifecycle:
 
         client.delete(f"{SESSIONS_URL}/{session_id}", headers=auth())
 
-        assert client.get(
-            f"{SESSIONS_URL}/{session_id}/messages", headers=auth()
-        ).status_code == 404
+        assert (
+            client.get(f"{SESSIONS_URL}/{session_id}/messages", headers=auth()).status_code == 404
+        )
 
 
 class TestGroundedAnswer:
@@ -547,9 +550,7 @@ class TestMessagePersistence:
         session_id = new_session(client)
         send(client, session_id, GROUNDED_QUERY)
 
-        items = client.get(f"{SESSIONS_URL}/{session_id}/messages", headers=auth()).json()[
-            "items"
-        ]
+        items = client.get(f"{SESSIONS_URL}/{session_id}/messages", headers=auth()).json()["items"]
         ai_message = items[1]
 
         assert ai_message["cited_sources"]
@@ -563,9 +564,7 @@ class TestMessagePersistence:
         session_id = new_session(client)
         send(client, session_id, "Which cryptocurrency should I buy?")
 
-        items = client.get(f"{SESSIONS_URL}/{session_id}/messages", headers=auth()).json()[
-            "items"
-        ]
+        items = client.get(f"{SESSIONS_URL}/{session_id}/messages", headers=auth()).json()["items"]
 
         assert "OUT_OF_SCOPE_INSTRUMENT" in items[1]["guard_flags"]
 

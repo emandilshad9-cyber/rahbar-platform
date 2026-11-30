@@ -402,9 +402,7 @@ class TestPromptAssembly:
         assert '"monthly_income": "200000.00"' in prompt
 
     def test_sources_carry_chunk_ids_for_citation(self):
-        prompt = build_prompt(
-            PromptContext(query="q", sources=[source("a1"), source("b2")])
-        )
+        prompt = build_prompt(PromptContext(query="q", sources=[source("a1"), source("b2")]))
 
         assert "chunk_id=a1" in prompt
         assert "chunk_id=b2" in prompt
