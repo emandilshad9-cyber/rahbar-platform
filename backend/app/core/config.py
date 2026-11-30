@@ -69,7 +69,7 @@ class Settings(BaseSettings):
     # Market
     GOLD_PROVIDER: Literal["mock", "metals_dev"] = "mock"
     GOLD_API_KEY: SecretStr = SecretStr("")
-    FX_PROVIDER: Literal["mock"] = "mock"
+    FX_PROVIDER: Literal["mock", "er_api"] = "mock"
     FX_API_KEY: SecretStr = SecretStr("")
     GOLD_PRICE_TTL_SECONDS: int = 28800
 

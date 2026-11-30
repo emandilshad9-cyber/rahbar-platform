@@ -8,12 +8,16 @@ from typing import Annotated
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings
 from app.core.database import get_db
 from app.core.enums import UserRole
 from app.core.errors import AppError, ErrorCode
 from app.core.security import TokenVerifier, VerifiedToken
 from app.schemas.auth import CurrentUser
 from app.services import auth_service
+from app.services.adapters import market_factory
+from app.services.adapters.fx_rate import FxAdapter
+from app.services.adapters.gold_price import GoldPriceAdapter
 
 __all__ = [
     "get_db_session",
@@ -22,6 +26,9 @@ __all__ = [
     "get_verified_token",
     "get_current_user",
     "require_role",
+    "get_app_settings",
+    "get_gold_adapter",
+    "get_fx_adapter",
 ]
 
 
@@ -104,6 +111,23 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
+
+
+def get_app_settings(request: Request) -> Settings:
+    """Get the application settings from app state."""
+    return request.app.state.settings
+
+
+def get_gold_adapter(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> GoldPriceAdapter:
+    """Build the gold price adapter selected by settings."""
+    return market_factory.build_gold_adapter(settings)
+
+
+def get_fx_adapter(settings: Annotated[Settings, Depends(get_app_settings)]) -> FxAdapter:
+    """Build the FX adapter selected by settings."""
+    return market_factory.build_fx_adapter(settings)
 
 
 def require_role(*roles: UserRole) -> Callable[[CurrentUser], CurrentUser]:
