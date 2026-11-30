@@ -44,7 +44,7 @@ All non-2xx responses follow this structure:
 |--------|------|------|---------|--------|
 | GET | /health | Public | R1 | Implemented in Step 1.2 |
 | GET | /health/ready | Public | R1 | Implemented in Step 1.2 |
-| POST | /auth/sync | User | R1 | Not implemented |
+| POST | /auth/sync | User | R1 | Implemented in Step 1.4 |
 | GET | /profile | User | R1 | Not implemented |
 | POST | /profile | User | R1 | Not implemented |
 | PUT | /profile | User | R1 | Not implemented |
@@ -143,6 +143,75 @@ All non-2xx responses follow this structure:
 - Failed check names appear in details; no connection credentials are exposed
 
 **Status:** Implemented in Step 1.2
+
+---
+
+### POST /api/v1/auth/sync   — Auth: User — Release: R1
+
+**Description:** Sync Firebase user with backend database. Creates user if new, updates email/name if existing. Returns user info and profile status.
+
+**Request:**
+No body. Token is provided in `Authorization` header.
+
+**Headers:**
+```
+Authorization: Bearer <firebase-id-token>
+```
+
+**Response 200:**
+```json
+{
+  "user_id": "uuid",
+  "email": "user@example.com",
+  "role": "USER",
+  "has_profile": false
+}
+```
+
+**Response 401:**
+```json
+{
+  "error": {
+    "code": "UNAUTHENTICATED",
+    "message": "Authentication is required",
+    "request_id": "uuid"
+  }
+}
+```
+Includes `WWW-Authenticate: Bearer` header.
+
+**Response 503:**
+```json
+{
+  "error": {
+    "code": "SERVICE_UNAVAILABLE",
+    "message": "The service is temporarily unavailable",
+    "request_id": "uuid"
+  }
+}
+```
+Returned when Firebase public key fetch fails.
+
+**Errors:**
+- `UNAUTHENTICATED` (401) — Missing, invalid, expired, or malformed token; also returned if token scheme is not Bearer
+- `SERVICE_UNAVAILABLE` (503) — Cannot verify token due to network/provider error
+
+**Notes:**
+- This is the only endpoint that creates users
+- Role is always USER on creation; ADMIN is assigned manually in PostgreSQL
+- email and full_name are updated on each sync if changed in Firebase
+- role is never modified by sync
+- has_profile indicates whether user has completed financial onboarding
+- Response never contains auth_uid (internal field)
+
+**Protected Endpoint Notes (applies to all User/Admin endpoints):**
+- Missing `Authorization` header → 401 UNAUTHENTICATED
+- Scheme other than "Bearer" (case-insensitive) → 401 UNAUTHENTICATED
+- Empty or invalid token → 401 UNAUTHENTICATED
+- Valid token but user not synced → 401 UNAUTHENTICATED (must call /auth/sync first)
+- User lacks required role → 403 FORBIDDEN
+
+**Status:** Implemented in Step 1.4
 
 ---
 

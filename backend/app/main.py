@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api.v1.routers import health
+from app.api.v1.routers import auth, health
 from app.core import database
 from app.core import logging as app_logging
 from app.core.config import Settings, get_settings
@@ -37,6 +37,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Startup: initialize database with injected settings
     settings = app.state.settings
     database.init_db(settings)
+
+    if settings.APP_ENV in ("development", "production"):
+        from app.core.security import build_token_verifier
+
+        app.state.token_verifier = build_token_verifier(settings)
 
     yield
 
@@ -85,6 +90,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # Mount routers
     app.include_router(health.router, prefix="/api/v1")
+    app.include_router(auth.router, prefix="/api/v1")
 
     return app
 

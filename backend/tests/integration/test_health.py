@@ -124,6 +124,7 @@ def test_readiness_503_fast_when_database_unreachable(settings_factory, health_c
 
     # Use an unreachable database URL (closed port)
     settings = settings_factory(
+        APP_ENV="test",
         DATABASE_URL="postgresql+psycopg://rahbar:rahbar@127.0.0.1:1/rahbar",
         FIREBASE_PROJECT_ID="test-project",
     )
@@ -173,6 +174,7 @@ def test_unreachable_database_logs_no_password(settings_factory, health_checks_c
 
     # Use unreachable database URL with password in it
     settings = settings_factory(
+        APP_ENV="test",
         DATABASE_URL="postgresql+psycopg://rahbar:rahbar@127.0.0.1:1/rahbar",
         FIREBASE_PROJECT_ID="test-project",
     )
