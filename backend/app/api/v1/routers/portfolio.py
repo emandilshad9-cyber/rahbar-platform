@@ -80,9 +80,7 @@ def list_holdings(
     )
 
 
-@router.post(
-    "/holdings", status_code=status.HTTP_201_CREATED, response_model=HoldingCreateResponse
-)
+@router.post("/holdings", status_code=status.HTTP_201_CREATED, response_model=HoldingCreateResponse)
 def create_holding(
     payload: HoldingCreateRequest,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],

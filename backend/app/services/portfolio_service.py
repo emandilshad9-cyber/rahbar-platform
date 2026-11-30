@@ -242,9 +242,7 @@ def get_summary(
     if not holdings:
         return _empty_summary()
 
-    price_per_gram, price_meta = _current_price(
-        session, settings, gold_adapter, fx_adapter, now
-    )
+    price_per_gram, price_meta = _current_price(session, settings, gold_adapter, fx_adapter, now)
 
     total_value = sum((price_per_gram * h.quantity for h in holdings), ZERO)
     valuations = [_to_valuation(h, price_per_gram, total_value) for h in holdings]
@@ -268,9 +266,7 @@ def get_summary(
     )
 
 
-def _allocation(
-    valuations: list[HoldingValuation], total_value: Decimal
-) -> list[AllocationEntry]:
+def _allocation(valuations: list[HoldingValuation], total_value: Decimal) -> list[AllocationEntry]:
     """Group current value by asset class."""
     totals: dict[AssetClass, Decimal] = {}
     for valuation in valuations:
