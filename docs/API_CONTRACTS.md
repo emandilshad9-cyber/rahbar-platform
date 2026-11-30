@@ -219,6 +219,122 @@ Returned when Firebase public key fetch fails.
 
 ## Profile
 
+### GET /api/v1/profile   — Auth: User — Release: R1
+
+**Description:** Returns the authenticated user's saved financial profile plus computed metrics. A user can only ever read their own profile; the owner is taken from the verified token, never from the request.
+
+**Request:** No body.
+
+**Headers:**
+```
+Authorization: Bearer <firebase-id-token>
+```
+
+**Response 200:**
+```json
+{
+  "monthly_income": "200000.00",
+  "monthly_expenses": "100000.00",
+  "dependents": 2,
+  "existing_savings": "500000.00",
+  "risk_tolerance": "MODERATE",
+  "horizon": "LONG_TERM",
+  "investable_surplus": "100000.00",
+  "recommended_emergency_reserve": "400000.00",
+  "emergency_ratio": "1.25",
+  "liquidity_priority": false,
+  "updated_at": "2026-11-30T12:00:00Z"
+}
+```
+
+**Response 404:**
+```json
+{
+  "error": {
+    "code": "NOT_FOUND",
+    "message": "The requested resource was not found",
+    "request_id": "uuid"
+  }
+}
+```
+
+**Errors:**
+- `UNAUTHENTICATED` (401) — Missing, invalid or non-Bearer token; also when the token is valid but the user has not called `/auth/sync`
+- `NOT_FOUND` (404) — The user has not completed onboarding yet
+
+**Status:** Implemented in Step 1.5
+
+---
+
+### PUT /api/v1/profile   — Auth: User — Release: R1
+
+**Description:** Creates or fully replaces the authenticated user's financial profile and returns the saved profile with recomputed metrics. This is a full replacement: every field is required and partial updates are not supported.
+
+**Request:**
+```json
+{
+  "monthly_income": "200000",
+  "monthly_expenses": "100000",
+  "dependents": 2,
+  "existing_savings": "500000",
+  "risk_tolerance": "MODERATE",
+  "horizon": "LONG_TERM"
+}
+```
+
+**Validation:**
+
+| Field | Type | Rule |
+|---|---|---|
+| monthly_income | Decimal PKR | greater than 0, at most 100,000,000 |
+| monthly_expenses | Decimal PKR | 0 or more, at most 100,000,000; may exceed income |
+| dependents | Integer | 0 to 20 |
+| existing_savings | Decimal PKR | 0 or more, at most 10,000,000,000 |
+| risk_tolerance | Enum | CONSERVATIVE, MODERATE, GROWTH |
+| horizon | Enum | SHORT_TERM, MEDIUM_TERM, LONG_TERM |
+
+Unknown fields are rejected. Money may be sent as a JSON string or number and is always returned as a string.
+
+**Response 200:** Same body as `GET /api/v1/profile`. Returned both for the first save and for later replacements.
+
+**Response 422:**
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "The request data is invalid or incomplete",
+    "details": [
+      {"field": "monthly_income", "issue": "Input should be greater than 0"}
+    ],
+    "request_id": "uuid"
+  }
+}
+```
+
+**Errors:**
+- `UNAUTHENTICATED` (401) — As for `GET /api/v1/profile`
+- `VALIDATION_ERROR` (422) — Any field missing, out of range, of the wrong type, or an unknown field present
+
+**Computed metrics (exact Decimal; displayed rounded to 2 decimals, ROUND_HALF_UP):**
+```
+investable_surplus            = monthly_income - monthly_expenses
+recommended_emergency_reserve = monthly_expenses * (3 + 0.5 * dependents)
+emergency_ratio               = existing_savings / recommended_emergency_reserve
+                                (null when recommended_emergency_reserve == 0)
+liquidity_priority            = (investable_surplus <= 0)
+                                OR (emergency_ratio is not null AND emergency_ratio < 1.0)
+```
+
+**Notes:**
+- Money and ratios are JSON strings; `dependents` and `liquidity_priority` keep their native JSON types
+- `liquidity_priority` is decided on the unrounded ratio, so a ratio that displays as `1.00` can still be `true`
+- A negative `investable_surplus` is allowed and always sets `liquidity_priority`
+- `POST /api/v1/profile` is not implemented in Step 1.5 and returns 405 METHOD_NOT_ALLOWED
+
+**Status:** Implemented in Step 1.5
+
+---
+
 ## Market
 
 ## Portfolio

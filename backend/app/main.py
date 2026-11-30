@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api.v1.routers import auth, health
+from app.api.v1.routers import auth, health, profile
 from app.core import database
 from app.core import logging as app_logging
 from app.core.config import Settings, get_settings
@@ -91,6 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Mount routers
     app.include_router(health.router, prefix="/api/v1")
     app.include_router(auth.router, prefix="/api/v1")
+    app.include_router(profile.router, prefix="/api/v1")
 
     return app
 
