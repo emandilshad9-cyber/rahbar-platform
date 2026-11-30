@@ -93,6 +93,23 @@ class IngestSummary:
     backend: str
     elapsed_ms: int
     dry_run: bool
+    corpus_sha256: str | None = None
+
+
+@dataclass(frozen=True)
+class CollectionStatus:
+    """Health of the stored collection, compared against the corpus on disk."""
+
+    backend: str
+    exists: bool
+    chunk_count: int
+    embedding_model: str | None
+    dimension: int | None
+    schema_version: int | None
+    stored_corpus_sha256: str | None
+    file_corpus_sha256: str
+    corpus_matches: bool
+    updated_at: str | None
 
 
 def compute_digest(path: Path) -> str:
@@ -260,21 +277,69 @@ def _import_backend() -> tuple[object, object, object]:
     return get_settings, vector_repo, build_embedding_adapter
 
 
-def run(
-    corpus_path: Path,
-    checksum_path: Path,
-    skip_checksum: bool,
-    dry_run: bool,
-    reset: bool,
+def inspect_collection(corpus_path: Path = DEFAULT_CORPUS) -> CollectionStatus:
+    """Report collection health without mutating anything.
+
+    Compares the digest recorded at ingestion time with the corpus file on disk
+    so drift between the two is visible.
+    """
+    get_settings, vector_repo, _ = _import_backend()
+    settings = get_settings()
+    store = vector_repo.build_vector_store(settings.CHROMA_PERSIST_DIR)
+    info = store.describe()
+    file_digest = compute_digest(corpus_path) if corpus_path.is_file() else ""
+
+    status = CollectionStatus(
+        backend=store.backend,
+        exists=info is not None,
+        chunk_count=info.chunk_count if info else 0,
+        embedding_model=info.embedding_model if info else None,
+        dimension=info.dimension if info else None,
+        schema_version=info.schema_version if info else None,
+        stored_corpus_sha256=info.corpus_sha256 if info else None,
+        file_corpus_sha256=file_digest,
+        corpus_matches=bool(info and info.corpus_sha256 == file_digest),
+        updated_at=info.updated_at if info else None,
+    )
+
+    logger.info(
+        "collection status",
+        extra={
+            "backend": status.backend,
+            "exists": status.exists,
+            "chunk_count": status.chunk_count,
+            "embedding_model": status.embedding_model,
+            "dimension": status.dimension,
+            "schema_version": status.schema_version,
+            "corpus_matches": status.corpus_matches,
+            "updated_at": status.updated_at,
+        },
+    )
+    return status
+
+
+def run_ingest(
+    corpus_path: Path = DEFAULT_CORPUS,
+    checksum_path: Path = DEFAULT_CHECKSUM,
+    skip_checksum: bool = False,
+    dry_run: bool = False,
+    reset: bool = False,
 ) -> IngestSummary:
-    """Validate the corpus and, unless dry running, embed and upsert it."""
+    """Validate the corpus and, unless dry running, embed and upsert it.
+
+    Safe to call in-process from admin scripts or later steps; no subprocess is
+    required.
+    """
     started = time.monotonic()
 
+    corpus_digest: str | None = None
     if skip_checksum:
         logger.warning("checksum verification skipped by operator request")
+        if corpus_path.is_file():
+            corpus_digest = compute_digest(corpus_path)
     else:
-        digest = verify_checksum(corpus_path, checksum_path)
-        logger.info("checksum verified", extra={"sha256": digest})
+        corpus_digest = verify_checksum(corpus_path, checksum_path)
+        logger.info("checksum verified", extra={"sha256": corpus_digest})
 
     chunks = load_corpus(corpus_path)
     source_entries = len({chunk.metadata["source_chunk_id"] for chunk in chunks})
@@ -294,6 +359,7 @@ def run(
             backend="none",
             elapsed_ms=int((time.monotonic() - started) * 1000),
             dry_run=True,
+            corpus_sha256=corpus_digest,
         )
         logger.info("dry run complete, vector store untouched", extra=_fields(summary))
         return summary
@@ -315,7 +381,7 @@ def run(
         for chunk, embedding in zip(chunks, embeddings, strict=True)
     ]
 
-    result = store.upsert(records, adapter.model_name, adapter.dimension)
+    result = store.upsert(records, adapter.model_name, adapter.dimension, corpus_digest)
 
     summary = IngestSummary(
         source_entries=source_entries,
@@ -327,9 +393,14 @@ def run(
         backend=store.backend,
         elapsed_ms=int((time.monotonic() - started) * 1000),
         dry_run=False,
+        corpus_sha256=corpus_digest,
     )
     logger.info("ingestion complete", extra=_fields(summary))
     return summary
+
+
+# Backwards-compatible alias for the programmatic entry point.
+run = run_ingest
 
 
 def _fields(summary: IngestSummary) -> dict[str, object]:
@@ -344,6 +415,7 @@ def _fields(summary: IngestSummary) -> dict[str, object]:
         "backend": summary.backend,
         "elapsed_ms": summary.elapsed_ms,
         "dry_run": summary.dry_run,
+        "corpus_sha256": summary.corpus_sha256,
     }
 
 
@@ -371,6 +443,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="rebuild the collection, required when the embedding model changes",
     )
     parser.add_argument(
+        "--verify-only",
+        "--status",
+        dest="verify_only",
+        action="store_true",
+        help="report collection health and corpus drift, then exit without writing",
+    )
+    parser.add_argument(
         "--log-level",
         default="INFO",
         choices=["DEBUG", "INFO", "WARNING", "ERROR"],
@@ -387,7 +466,11 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     try:
-        run(
+        if args.verify_only:
+            inspect_collection(args.corpus_path)
+            return EXIT_OK
+
+        run_ingest(
             corpus_path=args.corpus_path,
             checksum_path=args.checksum_path,
             skip_checksum=args.skip_checksum,

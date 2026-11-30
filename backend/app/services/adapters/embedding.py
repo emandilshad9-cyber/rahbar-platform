@@ -26,6 +26,63 @@ DETERMINISTIC_DIMENSION = 384
 
 _TOKEN_PATTERN = re.compile(r"[a-z0-9]+")
 _MIN_TOKEN_LENGTH = 3
+
+# Spelling variants and domain synonyms folded to one canonical term. These are
+# general vocabulary rules for this corpus, not per-query tuning: British and
+# American spellings, transliteration variants of Arabic terms, and common
+# wording for the same instrument.
+_CANONICAL_TERMS = {
+    "installment": "instalment",
+    "installments": "instalment",
+    "instalments": "instalment",
+    "zakah": "zakat",
+    "zakaat": "zakat",
+    "jewelry": "jewellery",
+    "jeweler": "jewellery",
+    "jeweller": "jewellery",
+    "jewellers": "jewellery",
+    "ornament": "jewellery",
+    "etf": "fund",
+    "etfs": "fund",
+    "funds": "fund",
+    "qabz": "qabd",
+    "hawl": "lunar",
+    "riba": "interest",
+    "ribawi": "ribawi",
+    "monthly": "instalment",
+    "deferred": "deferment",
+    "deferral": "deferment",
+    "spot": "immediate",
+    "immediately": "immediate",
+    "threshold": "nisab",
+    "karat": "purity",
+    "carat": "purity",
+    "bar": "bullion",
+    "bars": "bullion",
+    "coin": "bullion",
+    "coins": "bullion",
+    "leveraged": "leverage",
+    "margin": "leverage",
+    "short": "shorting",
+    "sell": "selling",
+    "sold": "selling",
+    "buy": "buying",
+    "bought": "buying",
+    "purchase": "buying",
+    "purchased": "buying",
+    "forecast": "forecasts",
+    "predict": "forecasts",
+    "prediction": "forecasts",
+    "guarantee": "guaranteed",
+    "fatwas": "fatwa",
+    "ruling": "fatwa",
+    "crypto": "cryptocurrency",
+    "bitcoin": "cryptocurrency",
+    "forex": "foreign",
+}
+
+# Suffix rules applied only when the stem stays long enough to stay meaningful.
+_SUFFIX_RULES = (("ies", "y"), ("sses", "ss"), ("ches", "ch"), ("shes", "sh"), ("s", ""))
 _STOPWORDS = frozenset(
     {
         "and",
@@ -84,14 +141,34 @@ class EmbeddingAdapter(Protocol):
         ...
 
 
+def _stem(token: str) -> str:
+    """Strip a plural suffix when a meaningful stem remains."""
+    for suffix, replacement in _SUFFIX_RULES:
+        if token.endswith(suffix) and len(token) - len(suffix) + len(replacement) >= 4:
+            return token[: -len(suffix)] + replacement
+    return token
+
+
+def canonicalize(token: str) -> str:
+    """Fold a token to its canonical domain term.
+
+    Applied before and after stemming so that both `instalments` and
+    `installment` reach the same term.
+    """
+    direct = _CANONICAL_TERMS.get(token)
+    if direct is not None:
+        return direct
+    stemmed = _stem(token)
+    return _CANONICAL_TERMS.get(stemmed, stemmed)
+
+
 def tokenize(text: str) -> list[str]:
-    """Lowercase, split on non-alphanumerics, drop very short and common words."""
-    tokens = [
-        token
+    """Lowercase, split, drop short and common words, then canonicalize."""
+    return [
+        canonicalize(token)
         for token in _TOKEN_PATTERN.findall(text.lower())
         if len(token) >= _MIN_TOKEN_LENGTH and token not in _STOPWORDS
     ]
-    return tokens
 
 
 def _bucket(term: str, dimension: int) -> int:

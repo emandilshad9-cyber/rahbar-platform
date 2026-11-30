@@ -15,12 +15,18 @@ import pytest
 
 from app.repositories.shariah_vector_repository import (
     COLLECTION_NAME,
+    STORE_SCHEMA_VERSION,
+    ChromaVectorStore,
     EmbeddingModelMismatchError,
     JsonFileVectorStore,
     VectorRecord,
+    VectorStoreError,
+    build_metadata_filter,
+    build_vector_store,
     ensure_model_matches,
+    metadata_matches,
 )
-from app.services.adapters.embedding import DeterministicEmbeddingAdapter
+from app.services.adapters.embedding import DeterministicEmbeddingAdapter, cosine_similarity
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 INGEST_SCRIPT = REPO_ROOT / "data-pipeline" / "ingest.py"

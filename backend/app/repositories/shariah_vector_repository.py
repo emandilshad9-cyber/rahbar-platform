@@ -28,6 +28,10 @@ COLLECTION_NAME = "shariah_corpus"
 JSON_STORE_FILENAME = "shariah_corpus.json"
 STORE_SCHEMA_VERSION = 1
 
+# Vectors are L2-normalised, so cosine distance is required for
+# `similarity = 1 - distance` to hold. Chroma defaults to squared L2.
+DEFAULT_CHROMA_METADATA = {"hnsw:space": "cosine"}
+
 
 class VectorStoreError(Exception):
     """The vector collection cannot be used as requested."""
@@ -45,6 +49,8 @@ class CollectionInfo:
     dimension: int
     chunk_count: int
     updated_at: str | None
+    corpus_sha256: str | None = None
+    schema_version: int | None = None
 
 
 @dataclass(frozen=True)
@@ -88,7 +94,13 @@ class ShariahVectorStore(Protocol):
         """Return collection provenance, or None when nothing is stored."""
         ...
 
-    def upsert(self, records: list[VectorRecord], model: str, dimension: int) -> UpsertResult:
+    def upsert(
+        self,
+        records: list[VectorRecord],
+        model: str,
+        dimension: int,
+        corpus_sha256: str | None = None,
+    ) -> UpsertResult:
         """Insert or replace records by chunk id."""
         ...
 
@@ -98,6 +110,7 @@ class ShariahVectorStore(Protocol):
         top_k: int,
         min_similarity: float,
         asset_class: str | None = None,
+        metadata_filter: dict[str, str] | None = None,
     ) -> list[RetrievedChunk]:
         """Return the closest chunks above a similarity threshold."""
         ...
@@ -109,6 +122,21 @@ class ShariahVectorStore(Protocol):
     def reset(self) -> None:
         """Delete the whole collection."""
         ...
+
+
+def build_metadata_filter(
+    asset_class: str | None, metadata_filter: dict[str, str] | None
+) -> dict[str, str]:
+    """Merge the asset-class shortcut into one equality filter."""
+    merged: dict[str, str] = dict(metadata_filter or {})
+    if asset_class is not None:
+        merged["asset_class"] = asset_class
+    return merged
+
+
+def metadata_matches(metadata: dict[str, Any], criteria: dict[str, str]) -> bool:
+    """True when every criterion equals the stored metadata value."""
+    return all(metadata.get(key) == value for key, value in criteria.items())
 
 
 def ensure_model_matches(
@@ -219,9 +247,17 @@ class JsonFileVectorStore:
             dimension=int(payload.get("dimension") or 0),
             chunk_count=len(payload.get("records") or {}),
             updated_at=payload.get("updated_at"),
+            corpus_sha256=payload.get("corpus_sha256"),
+            schema_version=payload.get("schema_version"),
         )
 
-    def upsert(self, records: list[VectorRecord], model: str, dimension: int) -> UpsertResult:
+    def upsert(
+        self,
+        records: list[VectorRecord],
+        model: str,
+        dimension: int,
+        corpus_sha256: str | None = None,
+    ) -> UpsertResult:
         """Insert or replace records by chunk id."""
         payload = self._load()
         stored: dict[str, Any] = dict(payload.get("records") or {})
@@ -250,6 +286,7 @@ class JsonFileVectorStore:
                 "collection": COLLECTION_NAME,
                 "embedding_model": model,
                 "dimension": dimension,
+                "corpus_sha256": corpus_sha256 or payload.get("corpus_sha256"),
                 "updated_at": datetime.now(tz=UTC).isoformat(),
                 "records": stored,
             }
@@ -263,6 +300,7 @@ class JsonFileVectorStore:
         top_k: int,
         min_similarity: float,
         asset_class: str | None = None,
+        metadata_filter: dict[str, str] | None = None,
     ) -> list[RetrievedChunk]:
         """Return the closest chunks above a similarity threshold."""
         if top_k <= 0:
@@ -270,11 +308,12 @@ class JsonFileVectorStore:
         if not self._path.is_file():
             return []
 
+        criteria = build_metadata_filter(asset_class, metadata_filter)
         payload = self._load()
         hits: list[RetrievedChunk] = []
         for chunk_id, record in (payload.get("records") or {}).items():
             metadata = record.get("metadata") or {}
-            if asset_class is not None and metadata.get("asset_class") != asset_class:
+            if not metadata_matches(metadata, criteria):
                 continue
             similarity = cosine_similarity(embedding, record["embedding"])
             if similarity < min_similarity:
@@ -313,7 +352,9 @@ class ChromaVectorStore:
             raise VectorStoreError("chromadb is not installed in this environment") from exc
 
         self._client = chromadb.PersistentClient(path=str(persist_dir))
-        self._collection = self._client.get_or_create_collection(name=COLLECTION_NAME)
+        self._collection = self._client.get_or_create_collection(
+            name=COLLECTION_NAME, metadata=dict(DEFAULT_CHROMA_METADATA)
+        )
 
     @property
     def backend(self) -> str:
@@ -331,9 +372,17 @@ class ChromaVectorStore:
             dimension=int(metadata.get("dimension") or 0),
             chunk_count=self._collection.count(),
             updated_at=metadata.get("updated_at"),
+            corpus_sha256=metadata.get("corpus_sha256"),
+            schema_version=metadata.get("schema_version"),
         )
 
-    def upsert(self, records: list[VectorRecord], model: str, dimension: int) -> UpsertResult:
+    def upsert(
+        self,
+        records: list[VectorRecord],
+        model: str,
+        dimension: int,
+        corpus_sha256: str | None = None,
+    ) -> UpsertResult:
         """Insert or replace records by chunk id."""
         if not records:
             return UpsertResult(inserted=0, updated=0)
@@ -345,13 +394,23 @@ class ChromaVectorStore:
             embeddings=[record.embedding for record in records],
             metadatas=[record.metadata for record in records],
         )
-        self._collection.modify(
-            metadata={
+
+        # modify() replaces collection metadata, so the distance-space setting
+        # and any existing digest must be carried over explicitly.
+        merged = dict(DEFAULT_CHROMA_METADATA)
+        merged.update(self._collection.metadata or {})
+        merged.update(
+            {
                 "embedding_model": model,
                 "dimension": dimension,
+                "schema_version": STORE_SCHEMA_VERSION,
                 "updated_at": datetime.now(tz=UTC).isoformat(),
             }
         )
+        if corpus_sha256 is not None:
+            merged["corpus_sha256"] = corpus_sha256
+        self._collection.modify(metadata=merged)
+
         updated = sum(1 for record in records if record.chunk_id in existing)
         return UpsertResult(inserted=len(records) - updated, updated=updated)
 
@@ -361,12 +420,20 @@ class ChromaVectorStore:
         top_k: int,
         min_similarity: float,
         asset_class: str | None = None,
+        metadata_filter: dict[str, str] | None = None,
     ) -> list[RetrievedChunk]:
         """Return the closest chunks above a similarity threshold."""
         if top_k <= 0:
             raise ValueError("top_k must be positive")
 
-        where = {"asset_class": asset_class} if asset_class is not None else None
+        criteria = build_metadata_filter(asset_class, metadata_filter)
+        if not criteria:
+            where = None
+        elif len(criteria) == 1:
+            where = dict(criteria)
+        else:
+            where = {"$and": [{key: value} for key, value in sorted(criteria.items())]}
+
         result = self._collection.query(
             query_embeddings=[embedding],
             n_results=top_k,
@@ -402,7 +469,9 @@ class ChromaVectorStore:
     def reset(self) -> None:
         """Delete the whole collection."""
         self._client.delete_collection(name=COLLECTION_NAME)
-        self._collection = self._client.get_or_create_collection(name=COLLECTION_NAME)
+        self._collection = self._client.get_or_create_collection(
+            name=COLLECTION_NAME, metadata=dict(DEFAULT_CHROMA_METADATA)
+        )
 
 
 def build_vector_store(persist_dir: Path | str, prefer_chroma: bool = True) -> ShariahVectorStore:
