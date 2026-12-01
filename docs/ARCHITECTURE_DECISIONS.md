@@ -292,6 +292,7 @@ Mapping: other 4xx status codes that don't have a specific code map to `VALIDATI
 - alembic==1.20.1
 - firebase-admin==7.8.0 (added in Step 1.4 for ID-token verification)
 - httpx==0.28.1 (added in Step 2.2; moved from dev to runtime in the Release 1 readiness audit)
+- tzdata==2026.6 (added in the Track B audit cleanup; see the explicit timezone-data note below)
 
 **Dev (`requirements-dev.txt`):**
 
@@ -300,6 +301,10 @@ Mapping: other 4xx status codes that don't have a specific code map to `VALIDATI
 - ruff==0.17.6
 
 **Runtime declaration of `httpx` (Release 1 readiness audit).** `app/services/adapters/provider_http.py` and `app/services/adapters/llm.py` import `httpx` directly, but it was listed only in `requirements-dev.txt`. Installs did not break, because `firebase-admin==7.8.0` hard-requires `httpx[http2]==0.28.1`, so it arrived transitively. Relying on another package's pin for a direct import is fragile: a future firebase-admin release could drop or move that requirement and break the market and LLM adapters at import time. `httpx==0.28.1` is now declared explicitly in `requirements.txt` and the duplicate line removed from `requirements-dev.txt`. The resolved version is unchanged.
+
+**Explicit declaration of `tzdata` (Track B audit cleanup).** `app/services/market_service.py` resolves the trading day with `ZoneInfo("Asia/Karachi")`. Python's `zoneinfo` reads the operating system's IANA database first and falls back to the `tzdata` package; Linux and macOS ship that database, but Windows does not, so on Windows the import raises `ZoneInfoNotFoundError` unless `tzdata` is installed. It was present only transitively, because `psycopg` requires `tzdata; sys_platform == "win32"`. The Track B audit flagged relying on another package's platform marker for a correctness-critical import as fragile: if a future psycopg release drops that marker, `local_today()` breaks at import time on every Windows machine and nothing in our own dependency file explains why. `tzdata==2026.6` is now declared explicitly in `requirements.txt`. The resolved version is unchanged.
+
+The pin is deliberately **unconditional** rather than carrying `; sys_platform == "win32"`. `zoneinfo` still prefers the system database where one exists, so the package only acts as a fallback on Linux and macOS, but declaring it for every platform also covers slim and distroless container images that strip `/usr/share/zoneinfo`, and it keeps one pinned IANA revision across CI and developer machines instead of inheriting whatever the host operating system ships.
 
 **Test marker:** `db: needs a real PostgreSQL` for tests that require a running database. Command `pytest -m "not db"` skips them on machines without Docker.
 
