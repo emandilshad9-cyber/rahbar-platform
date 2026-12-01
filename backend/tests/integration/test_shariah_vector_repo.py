@@ -387,9 +387,7 @@ class FakeChromaCollection:
             )
         self.calls.append("modify")
         preserved = (
-            {"hnsw:space": self.metadata["hnsw:space"]}
-            if "hnsw:space" in self.metadata
-            else {}
+            {"hnsw:space": self.metadata["hnsw:space"]} if "hnsw:space" in self.metadata else {}
         )
         preserved.update(metadata)
         self.metadata = preserved
