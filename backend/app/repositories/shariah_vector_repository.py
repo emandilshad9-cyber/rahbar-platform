@@ -409,7 +409,6 @@ class ChromaVectorStore:
         )
         if corpus_sha256 is not None:
             merged["corpus_sha256"] = corpus_sha256
-        merged.pop("hnsw:space", None)
         self._collection.modify(metadata=merged)
 
         updated = sum(1 for record in records if record.chunk_id in existing)
