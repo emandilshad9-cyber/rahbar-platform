@@ -178,6 +178,8 @@ describe('AdminPage', () => {
       await waitFor(() => {
         expect(screen.getByText('Admin Console')).toBeInTheDocument();
       });
+
+      await screen.findByText('Total Users');
     });
   });
 
@@ -422,11 +424,13 @@ describe('AdminPage', () => {
   });
 
   describe('Navigation', () => {
-    it('provides link back to dashboard', () => {
+    it('provides link back to dashboard', async () => {
       render(<AdminPage />);
 
       const dashboardLink = screen.getByRole('link', { name: /Back to Dashboard/i });
       expect(dashboardLink).toHaveAttribute('href', '/dashboard');
+
+      await screen.findByText('Total Users');
     });
 
     it('allows signing out', async () => {
@@ -436,6 +440,8 @@ describe('AdminPage', () => {
       await userEvent.click(signOutButton);
 
       expect(mockSignOut).toHaveBeenCalled();
+
+      await screen.findByText('Total Users');
     });
 
     it('switches between tabs', async () => {

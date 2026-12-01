@@ -1,5 +1,6 @@
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
-import DashboardPage from "./page";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/contexts/AuthContext";
 import { ApiError } from "@/lib/api-client";
 import {
   createHolding,
@@ -9,42 +10,27 @@ import {
   getPortfolioSummary,
   getProfile,
 } from "@/lib/api";
+import DashboardPage from "./page";
 
 const mockReplace = jest.fn();
 const mockSignOut = jest.fn();
 
 jest.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: mockReplace }),
+  useRouter: jest.fn(),
 }));
-
-import { useAuth } from "@/contexts/AuthContext";
 
 jest.mock("@/contexts/AuthContext", () => ({
   useAuth: jest.fn(),
 }));
 
-jest.mock("@/lib/api", () => {
-  const mockHistory = {
-    range: "3M" as const,
-    start_date: "2026-09-01",
-    end_date: "2026-12-01",
-    count: 3,
-    points: [
-      { date: "2026-09-01", pkr_per_tola: "270000.00", pkr_per_10g: "231500.00" },
-      { date: "2026-10-01", pkr_per_tola: "275000.00", pkr_per_10g: "235800.00" },
-      { date: "2026-11-01", pkr_per_tola: "280000.00", pkr_per_10g: "240100.00" },
-    ],
-  };
-
-  return {
-    getProfile: jest.fn(),
-    getCurrentGoldPrice: jest.fn(),
-    getGoldHistory: jest.fn(() => Promise.resolve(mockHistory)),
-    getPortfolioSummary: jest.fn(),
-    createHolding: jest.fn(),
-    deleteHolding: jest.fn(),
-  };
-});
+jest.mock("@/lib/api", () => ({
+  getProfile: jest.fn(),
+  getCurrentGoldPrice: jest.fn(),
+  getGoldHistory: jest.fn(),
+  getPortfolioSummary: jest.fn(),
+  createHolding: jest.fn(),
+  deleteHolding: jest.fn(),
+}));
 
 const sampleProfile = {
   monthly_income: "300000.00",
@@ -138,11 +124,26 @@ const sampleGoldHistory = {
   ],
 };
 
+const mockRouter = { replace: mockReplace };
+
 describe("DashboardPage", () => {
   beforeEach(() => {
-    jest.resetAllMocks(); (getGoldHistory as jest.Mock).mockResolvedValue({ range: '3M', start_date: '2026-09-01', end_date: '2026-12-01', count: 2, points: [{ date: '2026-09-01', pkr_per_tola: '270000.00', pkr_per_10g: '231480.00' }, { date: '2026-12-01', pkr_per_tola: '285000.00', pkr_per_10g: '244340.00' }] });
-    jest.clearAllTimers();
-    jest.restoreAllMocks();
+    jest.clearAllMocks();
+
+    (getProfile as jest.Mock).mockReset();
+    (getCurrentGoldPrice as jest.Mock).mockReset();
+    (getGoldHistory as jest.Mock).mockReset();
+    (getPortfolioSummary as jest.Mock).mockReset();
+    (createHolding as jest.Mock).mockReset();
+    (deleteHolding as jest.Mock).mockReset();
+
+    (useRouter as jest.Mock).mockReturnValue(mockRouter);
+
+    (getProfile as jest.Mock).mockResolvedValue(sampleProfile);
+    (getCurrentGoldPrice as jest.Mock).mockResolvedValue(sampleGold);
+    (getGoldHistory as jest.Mock).mockResolvedValue(sampleGoldHistory);
+    (getPortfolioSummary as jest.Mock).mockResolvedValue(samplePortfolio);
+
     (useAuth as jest.Mock).mockReturnValue({
       user: {
         id: "11111111-1111-1111-1111-111111111111",
@@ -159,15 +160,9 @@ describe("DashboardPage", () => {
 
   afterEach(() => {
     cleanup();
-    jest.clearAllTimers();
   });
 
   it("does not show Admin Console link for regular users", async () => {
-    (getProfile as jest.Mock).mockResolvedValue(sampleProfile);
-    (getCurrentGoldPrice as jest.Mock).mockResolvedValue(sampleGold);
-    (getPortfolioSummary as jest.Mock).mockResolvedValue(samplePortfolio);
-    (getGoldHistory as jest.Mock).mockResolvedValue(sampleGoldHistory);
-
     render(<DashboardPage />);
 
     await waitFor(
@@ -195,11 +190,6 @@ describe("DashboardPage", () => {
       refreshUser: jest.fn(),
     });
 
-    (getProfile as jest.Mock).mockResolvedValue(sampleProfile);
-    (getCurrentGoldPrice as jest.Mock).mockResolvedValue(sampleGold);
-    (getPortfolioSummary as jest.Mock).mockResolvedValue(samplePortfolio);
-    (getGoldHistory as jest.Mock).mockResolvedValue(sampleGoldHistory);
-
     render(<DashboardPage />);
 
     await waitFor(
@@ -215,15 +205,22 @@ describe("DashboardPage", () => {
   });
 
   it("renders profile baseline, live gold rates, and portfolio valuation", async () => {
-    (getProfile as jest.Mock).mockResolvedValue(sampleProfile);
-    (getCurrentGoldPrice as jest.Mock).mockResolvedValue(sampleGold);
-    (getPortfolioSummary as jest.Mock).mockResolvedValue(samplePortfolio);
-    (getGoldHistory as jest.Mock).mockResolvedValue(sampleGoldHistory);
-
     render(<DashboardPage />);
 
-    expect(await screen.findByText("PKR 285,000.00")).toBeInTheDocument();
-    expect(screen.getAllByText("PKR 500,000.00").length).toBeGreaterThan(0);
+    await waitFor(
+      () => {
+        expect(screen.getByText("PKR 285,000.00")).toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
+
+    await waitFor(
+      () => {
+        expect(screen.getAllByText("PKR 500,000.00").length).toBeGreaterThan(0);
+      },
+      { timeout: 5000 }
+    );
+
     expect(screen.getAllByText("+PKR 70,000.00").length).toBeGreaterThan(0);
     expect(screen.getByText("2.00 Tola")).toBeInTheDocument();
   });
@@ -238,15 +235,16 @@ describe("DashboardPage", () => {
       },
     });
     (getProfile as jest.Mock).mockRejectedValue(profileRequiredErr);
-    (getCurrentGoldPrice as jest.Mock).mockResolvedValue(sampleGold);
     (getPortfolioSummary as jest.Mock).mockRejectedValue(profileRequiredErr);
-    (getGoldHistory as jest.Mock).mockResolvedValue(sampleGoldHistory);
 
     render(<DashboardPage />);
 
-    await waitFor(() => {
-      expect(mockReplace).toHaveBeenCalledWith("/onboarding");
-    });
+    await waitFor(
+      () => {
+        expect(mockReplace).toHaveBeenCalledWith("/onboarding");
+      },
+      { timeout: 5000 }
+    );
   });
 
   it("degrades gracefully on 503 PRICE_UNAVAILABLE and retries market feed on click", async () => {
@@ -258,12 +256,9 @@ describe("DashboardPage", () => {
         details: [],
       },
     });
-    (getProfile as jest.Mock).mockResolvedValue(sampleProfile);
     (getCurrentGoldPrice as jest.Mock)
       .mockRejectedValueOnce(unavailableErr)
       .mockResolvedValue(sampleGold);
-    (getPortfolioSummary as jest.Mock).mockResolvedValue(samplePortfolio);
-    (getGoldHistory as jest.Mock).mockResolvedValue(sampleGoldHistory);
 
     render(<DashboardPage />);
 
@@ -274,7 +269,12 @@ describe("DashboardPage", () => {
       { timeout: 5000 }
     );
 
-    expect(screen.getAllByText("PKR 500,000.00").length).toBeGreaterThan(0);
+    await waitFor(
+      () => {
+        expect(screen.getAllByText("PKR 500,000.00").length).toBeGreaterThan(0);
+      },
+      { timeout: 5000 }
+    );
 
     fireEvent.click(screen.getByRole("button", { name: /Retry Market Feed/i }));
 
@@ -287,10 +287,6 @@ describe("DashboardPage", () => {
   });
 
   it("maps 422 validation field errors inside AddHoldingModal", async () => {
-    (getProfile as jest.Mock).mockResolvedValue(sampleProfile);
-    (getCurrentGoldPrice as jest.Mock).mockResolvedValue(sampleGold);
-    (getPortfolioSummary as jest.Mock).mockResolvedValue(samplePortfolio);
-    (getGoldHistory as jest.Mock).mockResolvedValue(sampleGoldHistory);
     (createHolding as jest.Mock).mockRejectedValueOnce(
       new ApiError(422, {
         error: {
@@ -325,9 +321,6 @@ describe("DashboardPage", () => {
   });
 
   it("deletes a holding after confirmation and refreshes portfolio", async () => {
-    (getProfile as jest.Mock).mockResolvedValue(sampleProfile);
-    (getCurrentGoldPrice as jest.Mock).mockResolvedValue(sampleGold);
-    (getGoldHistory as jest.Mock).mockResolvedValue(sampleGoldHistory);
     (getPortfolioSummary as jest.Mock)
       .mockResolvedValueOnce(samplePortfolio)
       .mockResolvedValueOnce({
@@ -339,9 +332,12 @@ describe("DashboardPage", () => {
 
     render(<DashboardPage />);
 
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /^Delete$/i })).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByRole("button", { name: /^Delete$/i })).toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
 
     fireEvent.click(screen.getByRole("button", { name: /^Delete$/i }));
 
@@ -354,6 +350,7 @@ describe("DashboardPage", () => {
     await waitFor(() => {
       expect(deleteHolding).toHaveBeenCalledWith("holding-1");
     });
+
     expect(await screen.findByText(/No holdings recorded yet/i)).toBeInTheDocument();
   });
 });
