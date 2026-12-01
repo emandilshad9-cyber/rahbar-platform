@@ -1,4 +1,4 @@
-﻿"""Data access for the Shariah corpus vector collection.
+"""Data access for the Shariah corpus vector collection.
 
 Two backends implement the same protocol. ChromaDB is used when the package is
 installed, matching ADR-002 and Whitepaper 5.3. Otherwise a JSON-file store
@@ -403,7 +403,7 @@ class ChromaVectorStore:
         merged = {}
         for key, value in existing_metadata.items():
             merged[key] = value
-        
+
         merged.update(
             {
                 "embedding_model": model,
@@ -414,7 +414,7 @@ class ChromaVectorStore:
         )
         if corpus_sha256 is not None:
             merged["corpus_sha256"] = corpus_sha256
-        
+
         # Remove hnsw:space before calling modify() to avoid ChromaDB ValueError
         merged.pop("hnsw:space", None)
         self._collection.modify(metadata=merged)

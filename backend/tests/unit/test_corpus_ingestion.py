@@ -1,4 +1,4 @@
-﻿"""Unit tests for the Shariah corpus, its manifest and the ingestion CLI."""
+"""Unit tests for the Shariah corpus, its manifest and the ingestion CLI."""
 
 from __future__ import annotations
 
