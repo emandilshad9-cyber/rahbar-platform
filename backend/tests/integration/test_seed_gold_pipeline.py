@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import importlib.util
 import sys
-from dataclasses import dataclass
-from datetime import datetime, timedelta
+from dataclasses import dataclass, replace
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -76,6 +77,27 @@ def seed_rows():
 def apply(session, rows):
     """Run the loader's upsert phase inside the test transaction."""
     return seed.apply_rows(session, gold_price_history_repository, PriceSource, rows)
+
+
+def karachi_today() -> date:
+    """Today's civil date in Asia/Karachi, the user-facing trading day."""
+    return datetime.now(tz=ZoneInfo("Asia/Karachi")).date()
+
+
+def anchored_to_today(rows):
+    """Return the committed seed rows plus one row dated today in Asia/Karachi.
+
+    The committed CSV ends on a fixed date, so asserting a cache hit for
+    "today" would start failing the day after that date. This anchors the
+    dataset to the current trading day in memory only: the committed
+    gold_history_seed.csv and its SHA-256 manifest are never touched. Prices
+    are copied from the final committed row, so they stay inside the loader's
+    validated bounds.
+    """
+    today = karachi_today()
+    if any(row.price_date == today for row in rows):
+        return list(rows)
+    return [*rows, replace(rows[-1], price_date=today)]
 
 
 def row_count(session) -> int:
@@ -408,11 +430,12 @@ class TestHistoryEndpointCoverage:
 class TestSeededPriceServesCurrentEndpoint:
     @pytest.mark.db
     def test_fresh_seed_row_serves_from_cache(self, client, db_session, seed_rows) -> None:
-        apply(db_session, seed_rows)
+        apply(db_session, anchored_to_today(seed_rows))
         sync(client)
 
         body = client.get(CURRENT_URL, headers=auth_header()).json()
 
+        assert body["price_date"] == karachi_today().isoformat()
         assert body["source"] == "CACHE"
         assert body["is_stale"] is False
         assert Decimal(body["pkr_per_gram"]) > 0
