@@ -298,3 +298,83 @@ export const ChatMessageResponseSchema = z.object({
   degraded: z.boolean(),
   disclaimer: z.string(),
 });
+
+export const AuditStatusSchema = z.enum(["PENDING", "VERIFIED_COMPLIANT", "NEEDS_REFINEMENT"]);
+
+export const ReviewStatusSchema = z.enum(["DRAFT", "REVIEWED", "APPROVED"]);
+
+export const KnowledgeBaseSourceSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  source_type: z.string(),
+  standard_reference: z.string().nullable(),
+  review_status: ReviewStatusSchema,
+  shariah_certified: z.boolean(),
+  chunk_count: z.number().int(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+export const KnowledgeBaseSourceDetailSchema = KnowledgeBaseSourceSchema.extend({
+  content_summary: z.string().nullable(),
+  metadata: z.record(z.unknown()),
+});
+
+export const KnowledgeBaseListResponseSchema = z.object({
+  items: z.array(KnowledgeBaseSourceSchema),
+  total: z.number().int(),
+  limit: z.number().int(),
+  offset: z.number().int(),
+});
+
+export const UpdateReviewStatusRequestSchema = z.object({
+  review_status: ReviewStatusSchema,
+  shariah_certified: z.boolean(),
+});
+
+export const AuditMessageRecordSchema = z.object({
+  message_id: z.string().uuid(),
+  session_id: z.string().uuid(),
+  sender: MessageSenderSchema,
+  content: z.string(),
+  audit_status: AuditStatusSchema,
+  reviewer_notes: z.string().nullable(),
+  cited_sources: z.array(CitedSourceSchema),
+  guard_flags: z.array(z.string()),
+  created_at: z.string(),
+  user_email: z.string().nullable(),
+});
+
+export const AuditMessagesListResponseSchema = z.object({
+  items: z.array(AuditMessageRecordSchema),
+  total: z.number().int(),
+  limit: z.number().int(),
+  offset: z.number().int(),
+});
+
+export const UpdateAuditStatusRequestSchema = z.object({
+  audit_status: AuditStatusSchema,
+  reviewer_notes: z.string().nullable().optional(),
+});
+
+export const SystemMetricsSchema = z.object({
+  total_users: z.number().int(),
+  active_sessions: z.number().int(),
+  total_messages: z.number().int(),
+  pending_audits: z.number().int(),
+  knowledge_sources: z.number().int(),
+  draft_sources: z.number().int(),
+});
+
+export const ComponentHealthSchema = z.object({
+  name: z.string(),
+  status: z.enum(["ok", "failed"]),
+  last_checked: z.string(),
+  details: z.record(z.unknown()).optional(),
+});
+
+export const SystemHealthResponseSchema = z.object({
+  overall_status: z.enum(["ok", "degraded", "down"]),
+  components: z.array(ComponentHealthSchema),
+  metrics: SystemMetricsSchema,
+});

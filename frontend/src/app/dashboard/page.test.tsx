@@ -16,19 +16,38 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mockReplace }),
 }));
 
+import { useAuth } from "@/contexts/AuthContext";
+
+type MockAuthContext = {
+  user: {
+    id: string;
+    email: string;
+    role: "USER" | "ADMIN";
+    hasProfile: boolean;
+  } | null;
+  loading: boolean;
+  error: null;
+  signOut: jest.Mock;
+  refreshUser: jest.Mock;
+};
+
+const defaultMockAuth: MockAuthContext = {
+  user: {
+    id: "11111111-1111-1111-1111-111111111111",
+    email: "investor@rahbar.pk",
+    role: "USER",
+    hasProfile: true,
+  },
+  loading: false,
+  error: null,
+  signOut: mockSignOut,
+  refreshUser: jest.fn(),
+};
+
+let currentMockAuth = defaultMockAuth;
+
 jest.mock("@/contexts/AuthContext", () => ({
-  useAuth: () => ({
-    user: {
-      id: "11111111-1111-1111-1111-111111111111",
-      email: "investor@rahbar.pk",
-      role: "USER",
-      hasProfile: true,
-    },
-    loading: false,
-    error: null,
-    signOut: mockSignOut,
-    refreshUser: jest.fn(),
-  }),
+  useAuth: jest.fn(() => currentMockAuth),
 }));
 
 jest.mock("@/lib/api", () => ({
@@ -122,6 +141,49 @@ const samplePortfolio = {
 describe("DashboardPage", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    currentMockAuth = defaultMockAuth;
+    (useAuth as jest.Mock).mockReturnValue(currentMockAuth);
+  });
+
+  it("does not show Admin Console link for regular users", async () => {
+    (getProfile as jest.Mock).mockResolvedValueOnce(sampleProfile);
+    (getCurrentGoldPrice as jest.Mock).mockResolvedValueOnce(sampleGold);
+    (getPortfolioSummary as jest.Mock).mockResolvedValueOnce(samplePortfolio);
+
+    render(<DashboardPage />);
+
+    await screen.findByText("PKR 285,000.00");
+
+    expect(screen.queryByRole("link", { name: /Admin Console/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Ask Shariah Advisor/i })).toBeInTheDocument();
+  });
+
+  it("shows Admin Console link for ADMIN users", async () => {
+    currentMockAuth = {
+      user: {
+        id: "admin-123",
+        email: "admin@rahbar.pk",
+        role: "ADMIN",
+        hasProfile: true,
+      },
+      loading: false,
+      error: null,
+      signOut: mockSignOut,
+      refreshUser: jest.fn(),
+    };
+    (useAuth as jest.Mock).mockReturnValue(currentMockAuth);
+
+    (getProfile as jest.Mock).mockResolvedValueOnce(sampleProfile);
+    (getCurrentGoldPrice as jest.Mock).mockResolvedValueOnce(sampleGold);
+    (getPortfolioSummary as jest.Mock).mockResolvedValueOnce(samplePortfolio);
+
+    render(<DashboardPage />);
+
+    await screen.findByText("PKR 285,000.00");
+
+    const adminLink = screen.getByRole("link", { name: /Admin Console/i });
+    expect(adminLink).toBeInTheDocument();
+    expect(adminLink).toHaveAttribute("href", "/admin");
   });
 
   it("renders profile baseline, live gold rates, and portfolio valuation", async () => {
@@ -235,7 +297,16 @@ describe("DashboardPage", () => {
 
     render(<DashboardPage />);
 
-    fireEvent.click(await screen.findByRole("button", { name: /^Delete$/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /^Delete$/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^Delete$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /^Confirm$/i })).toBeInTheDocument();
+    });
+
     fireEvent.click(screen.getByRole("button", { name: /^Confirm$/i }));
 
     await waitFor(() => {
