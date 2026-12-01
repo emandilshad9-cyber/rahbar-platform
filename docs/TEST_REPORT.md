@@ -36,6 +36,26 @@
 
 None
 
+### Backend Hardening Suite (`backend/tests/unit/test_backend_hardening.py`)
+
+Added on branch `feat/backend-hardening-and-pipeline` to close Audit Defects #3 and #7.
+
+| Group | Test | What it proves |
+|-------|------|----------------|
+| `TestGeneratorDeterminism` | `test_same_seed_same_days_is_byte_identical` | `generate_seed_data.py` produces byte-identical CSV output for the same `(--days, --seed)` pair, on any platform. |
+| | `test_different_seeds_produce_different_output` | Different seeds diverge, so the seed is actually driving the walk. |
+| | `test_output_header_matches_seed_loader_schema` | The first line is exactly `price_date,usd_per_oz,usd_pkr,pkr_per_gram`, matching `seed_gold_history.EXPECTED_HEADER`. |
+| | `test_dates_are_strictly_ascending_and_consecutive` | Every row is one calendar day after the previous one. |
+| | `test_every_price_is_a_positive_decimal` | Every numeric cell parses as a positive, finite `Decimal`. |
+| | `test_generated_file_is_loadable_by_seed_pipeline` | `seed_gold_history.load_rows` accepts the generated file with no warnings or errors. |
+| | `test_file_uses_lf_endings_without_bom` | Output is LF-terminated and has no UTF-8 BOM, so SHA-256 digests are reproducible cross-platform. |
+| | `test_generator_does_not_touch_committed_csv` | Running the generator never overwrites `gold_history_seed.csv` or its manifest. |
+| `TestGoldMathEdgeCases` | `test_zero_base_price_in_compute_change_is_reported_as_unavailable` | `compute_change` returns `available=False` with reason `ZERO_BASE_PRICE` when the start-window price is zero, instead of raising. |
+| | `test_zero_cost_basis_holding_raises_on_naive_percentage_return` | A zero cost basis still produces a Decimal P&L value, and the naive percentage return raises an `ArithmeticError` so callers must guard it. |
+| | `test_multi_holding_weighted_average_preserves_decimal_precision` | A mixed-unit (gram, tola, 10g) weighted average stays Decimal end-to-end and round-trips to paisa precision. |
+| | `test_sub_tola_gram_conversion_is_precise` | Fractional tola quantities convert exactly (0.25 tola, 0.001 tola, 1 masha) with no silent rounding to zero. |
+| | `test_negative_unrealised_pl_uses_decimal_arithmetic` | A losing position returns a strictly Decimal P&L and percentage, with exact values. |
+
 ---
 
 ## Frontend Tests
@@ -139,10 +159,10 @@ High/Critical findings: —
 ## Test Environment
 
 **Backend:**  
-- Python version: 3.11+
+- Python version: 3.12 (pinned, ADR-008)
 - PostgreSQL version: 15+
-- ChromaDB: Latest persistent client
-- Embedding model: paraphrase-multilingual-MiniLM-L12-v2
+- ChromaDB: `chromadb==1.5.9` (pinned, ADR-014)
+- Embedding model: `paraphrase-multilingual-MiniLM-L12-v2` via `sentence-transformers==6.3.0` (pinned, ADR-014)
 
 **Frontend:**  
 - Node.js: LTS
