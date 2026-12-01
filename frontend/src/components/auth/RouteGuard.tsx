@@ -1,6 +1,6 @@
-'use client';
+﻿'use client';
 
-import { useEffect, type ReactNode } from 'react';
+import { Suspense, useEffect, type ReactNode } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -12,7 +12,7 @@ interface RouteGuardProps {
   redirectTo?: string;
 }
 
-export function RouteGuard({
+function RouteGuardInternal({
   children,
   requireAuth = false,
   requireProfile = false,
@@ -71,4 +71,18 @@ export function RouteGuard({
   }
 
   return <>{children}</>;
+}
+
+export function RouteGuard(props: RouteGuardProps) {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center">
+          <div className="text-lg">Loading...</div>
+        </div>
+      }
+    >
+      <RouteGuardInternal {...props} />
+    </Suspense>
+  );
 }

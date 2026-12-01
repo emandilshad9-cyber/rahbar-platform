@@ -1,9 +1,9 @@
-'use client';
+﻿'use client';
 
 export const dynamic = 'force-dynamic';
 
 
-import { useState, useEffect, useCallback } from 'react';
+import { Suspense, useState, useEffect, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
@@ -55,7 +55,7 @@ function formatPkr(value: string): string {
   return `PKR ${num.toLocaleString('en-PK')}`;
 }
 
-export default function OnboardingPage() {
+function OnboardingPageInternal() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, signOut, refreshUser } = useAuth();
@@ -458,5 +458,19 @@ export default function OnboardingPage() {
         </div>
       </main>
     </RouteGuard>
+  );
+}
+
+export default function OnboardingPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex min-h-screen items-center justify-center bg-gray-50">
+          <div className="text-lg">Loading...</div>
+        </main>
+      }
+    >
+      <OnboardingPageInternal />
+    </Suspense>
   );
 }
