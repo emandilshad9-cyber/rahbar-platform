@@ -140,7 +140,7 @@ const sampleGoldHistory = {
 
 describe("DashboardPage", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.resetAllMocks();
     jest.clearAllTimers();
     jest.restoreAllMocks();
     (useAuth as jest.Mock).mockReturnValue({
