@@ -3,8 +3,18 @@
  * Run `npm run gen:types` to regenerate.
  * 
  * Generated from: http://localhost:8000/openapi.json
- * Generated at: 2026-11-30T14:44:50.936Z
+ * Generated at: 2026-11-30T19:00:02.880Z
  */
+
+/* eslint-disable @typescript-eslint/no-empty-object-type */
+
+export interface AllocationEntry {
+  asset_class: AssetClass;
+  current_value: string;
+  weight_pct: string | null;
+}
+
+export type AssetClass = "GOLD" | "STOCK" | "PROPERTY" | "BUSINESS";
 
 export interface AuthSyncResponse {
   user_id: string;
@@ -13,25 +23,37 @@ export interface AuthSyncResponse {
   has_profile: boolean;
 }
 
-export interface FinancialProfileResponse {
-  id: string;
-  user_id: string;
-  monthly_income: string;
-  monthly_expenses: string;
-  dependents: number;
-  existing_savings: string;
-  risk_tolerance: RiskTolerance;
-  horizon: Horizon;
-  updated_at: string;
+export type EntryUnit = "TOLA" | "GRAM" | "TEN_GRAM" | "UNIT";
+
+export interface GoldCurrentResponse {
+  pkr_per_tola: string;
+  pkr_per_10g: string;
+  pkr_per_gram: string;
+  usd_per_oz: string | null;
+  usd_pkr: string | null;
+  price_date: string;
+  fetched_at: string;
+  source: PriceOrigin;
+  is_stale: boolean;
+  changes: PriceChange[];
+  high_365d: string | null;
+  low_365d: string | null;
+  disclaimer?: string;
 }
 
-export interface FinancialProfileUpsertRequest {
-  monthly_income: number | string;
-  monthly_expenses: number | string;
-  dependents: number;
-  existing_savings: number | string;
-  risk_tolerance: RiskTolerance;
-  horizon: Horizon;
+export interface GoldHistoryPoint {
+  date: string;
+  pkr_per_tola: string;
+  pkr_per_10g: string;
+}
+
+export interface GoldHistoryResponse {
+  range: HistoryRange;
+  start_date: string | null;
+  end_date: string | null;
+  count: number;
+  points: GoldHistoryPoint[];
+  disclaimer?: string;
 }
 
 export interface HTTPValidationError {
@@ -42,7 +64,118 @@ export interface HealthResponse {
   status: "ok";
 }
 
+export type HistoryRange = "1M" | "3M" | "6M" | "1Y" | "ALL";
+
+export interface HoldingCreateRequest {
+  asset_class?: AssetClass;
+  quantity: number | string;
+  unit: EntryUnit;
+  buy_price_pkr: number | string;
+  purchase_date: string;
+}
+
+export interface HoldingCreateResponse {
+  holding: HoldingRecord;
+  warnings: HoldingWarning[];
+}
+
+export interface HoldingRecord {
+  id: string;
+  asset_class: AssetClass;
+  entered_quantity: string;
+  entered_unit: EntryUnit;
+  entered_price_pkr: string;
+  purchase_date: string;
+  quantity_grams: string;
+  quantity_tola: string;
+  buy_price_per_gram: string;
+  total_invested: string;
+  created_at: string;
+}
+
+export interface HoldingValuation {
+  id: string;
+  asset_class: AssetClass;
+  entered_quantity: string;
+  entered_unit: EntryUnit;
+  entered_price_pkr: string;
+  purchase_date: string;
+  quantity_grams: string;
+  quantity_tola: string;
+  buy_price_per_gram: string;
+  total_invested: string;
+  current_value: string;
+  unrealised_pl: string;
+  unrealised_return_pct: string | null;
+  portfolio_weight_pct: string | null;
+}
+
+export type HoldingWarning = "PRICE_DEVIATION";
+
+export interface HoldingsPage {
+  items: HoldingValuation[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export type Horizon = "SHORT_TERM" | "MEDIUM_TERM" | "LONG_TERM";
+
+export interface PortfolioSummaryResponse {
+  total_invested: string;
+  current_value: string;
+  net_pl: string;
+  net_pl_pct: string | null;
+  total_grams: string;
+  total_tola: string;
+  holdings_count: number;
+  holdings: HoldingValuation[];
+  allocation: AllocationEntry[];
+  price_meta: PriceMeta | null;
+  disclaimer?: string;
+}
+
+export interface PriceChange {
+  window: string;
+  available: boolean;
+  reason: string | null;
+  from_date: string | null;
+  from_price: string | null;
+  to_price: string | null;
+  change_pct: string | null;
+}
+
+export interface PriceMeta {
+  pkr_per_gram: string;
+  fetched_at: string;
+  source: PriceOrigin;
+  is_stale: boolean;
+}
+
+export type PriceOrigin = "LIVE_API" | "CACHE" | "HISTORY_FALLBACK";
+
+export interface ProfileRequest {
+  monthly_income: number | string;
+  monthly_expenses: number | string;
+  dependents: number;
+  existing_savings: number | string;
+  risk_tolerance: RiskTolerance;
+  horizon: Horizon;
+}
+
+export interface ProfileResponse {
+  monthly_income: string;
+  monthly_expenses: string;
+  dependents: number;
+  existing_savings: string;
+  risk_tolerance: RiskTolerance;
+  horizon: Horizon;
+  investable_surplus: string;
+  recommended_emergency_reserve: string;
+  emergency_ratio: string | null;
+  liquidity_priority: boolean;
+  updated_at: string;
+}
 
 export interface ReadinessResponse {
   status: "ok";
@@ -59,29 +192,4 @@ export interface ValidationError {
   type: string;
   input?: unknown;
   ctx?: Record<string, unknown>;
-}
-
-export type ErrorCode =
-  | "VALIDATION_ERROR"
-  | "UNAUTHENTICATED"
-  | "FORBIDDEN"
-  | "NOT_FOUND"
-  | "METHOD_NOT_ALLOWED"
-  | "PAYLOAD_TOO_LARGE"
-  | "PROFILE_REQUIRED"
-  | "RATE_LIMITED"
-  | "INTERNAL_ERROR"
-  | "PRICE_UNAVAILABLE"
-  | "SERVICE_UNAVAILABLE";
-
-export interface ErrorDetail {
-  field: string;
-  issue: string;
-}
-
-export interface ErrorBody {
-  code: ErrorCode;
-  message: string;
-  request_id: string;
-  details: ErrorDetail[];
 }

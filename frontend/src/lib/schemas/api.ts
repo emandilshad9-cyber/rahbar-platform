@@ -110,14 +110,16 @@ export const FinancialProfileUpsertSchema = z.object({
 });
 
 export const FinancialProfileResponseSchema = z.object({
-  id: z.string().uuid(),
-  user_id: z.string().uuid(),
   monthly_income: z.string(),
   monthly_expenses: z.string(),
   dependents: z.number().int(),
   existing_savings: z.string(),
   risk_tolerance: RiskToleranceSchema,
   horizon: HorizonSchema,
+  investable_surplus: z.string(),
+  recommended_emergency_reserve: z.string(),
+  emergency_ratio: z.string().nullable(),
+  liquidity_priority: z.boolean(),
   updated_at: z.string(),
 });
 

@@ -5,14 +5,14 @@
 import { api } from "@/lib/api-client";
 import { FinancialProfileResponseSchema } from "@/lib/schemas/api";
 import type {
-  FinancialProfileResponse,
-  FinancialProfileUpsertRequest,
+  ProfileResponse,
+  ProfileRequest,
 } from "@/types/api";
 
 /**
  * Retrieve the authenticated user's financial profile.
  */
-export async function getProfile(): Promise<FinancialProfileResponse> {
+export async function getProfile(): Promise<ProfileResponse> {
   return api.get("/profile", FinancialProfileResponseSchema);
 }
 
@@ -20,7 +20,9 @@ export async function getProfile(): Promise<FinancialProfileResponse> {
  * Create or update the authenticated user's financial profile.
  */
 export async function saveProfile(
-  payload: FinancialProfileUpsertRequest
-): Promise<FinancialProfileResponse> {
-  return api.post("/profile", FinancialProfileResponseSchema, payload);
+  payload: ProfileRequest
+): Promise<ProfileResponse> {
+  return api.put("/profile", FinancialProfileResponseSchema, payload);
 }
+
+

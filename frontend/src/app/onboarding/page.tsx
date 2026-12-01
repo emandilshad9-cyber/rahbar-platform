@@ -125,7 +125,7 @@ export default function OnboardingPage() {
       router.replace('/dashboard');
     } catch (err) {
       if (err instanceof ApiError) {
-        setSubmitError(err.body.message || 'Unable to save financial profile.');
+        setSubmitError(err.body.error.message || 'Unable to save financial profile.');
       } else {
         setSubmitError('Network error while saving your profile. Please try again.');
       }
@@ -134,9 +134,7 @@ export default function OnboardingPage() {
     }
   };
 
-  const incomeNum = Number(monthlyIncome) || 0;
-  const expensesNum = Number(monthlyExpenses) || 0;
-  const monthlySurplus = incomeNum - expensesNum;
+
 
   return (
     <RouteGuard requireAuth>
@@ -258,14 +256,7 @@ export default function OnboardingPage() {
                 </div>
               </div>
 
-              {monthlyIncome !== '' && monthlyExpenses !== '' && (
-                <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
-                  Estimated monthly surplus:{' '}
-                  <span className="font-semibold">
-                    PKR {monthlySurplus.toLocaleString('en-PK')}
-                  </span>
-                </div>
-              )}
+
 
               <div className="flex justify-end pt-2">
                 <button
@@ -422,3 +413,4 @@ export default function OnboardingPage() {
     </RouteGuard>
   );
 }
+
