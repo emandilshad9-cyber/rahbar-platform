@@ -47,6 +47,22 @@ def upsert_by_date(
     return price
 
 
+def get_by_date(session: Session, price_date: date) -> GoldPriceHistory | None:
+    """Get the gold price stored for an exact date."""
+    stmt = select(GoldPriceHistory).where(GoldPriceHistory.price_date == price_date)
+    return session.scalar(stmt)
+
+
+def list_until(session: Session, end_date: date) -> list[GoldPriceHistory]:
+    """List every gold price up to a date, ascending order."""
+    stmt = (
+        select(GoldPriceHistory)
+        .where(GoldPriceHistory.price_date <= end_date)
+        .order_by(GoldPriceHistory.price_date.asc())
+    )
+    return list(session.scalars(stmt))
+
+
 def get_latest(session: Session) -> GoldPriceHistory | None:
     """Get the most recent gold price."""
     stmt = select(GoldPriceHistory).order_by(GoldPriceHistory.price_date.desc()).limit(1)
