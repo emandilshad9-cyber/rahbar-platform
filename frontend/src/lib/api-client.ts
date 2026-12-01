@@ -9,7 +9,7 @@
  */
 
 import { z } from "zod";
-import type { ErrorBody } from "@/types/api";
+import type { ErrorResponseParsed as ErrorResponse } from "@/lib/schemas/api";
 import { ErrorResponseSchema } from "@/lib/schemas/api";
 
 // ============================================================================
@@ -37,11 +37,11 @@ function getBaseUrl(): string {
  */
 export class ApiError extends Error {
   public readonly status: number;
-  public readonly body: ErrorBody;
+  public readonly body: ErrorResponse;
   public readonly retryAfter: number | null;
 
-  constructor(status: number, body: ErrorBody, retryAfter: number | null = null) {
-    super(body.message);
+  constructor(status: number, body: ErrorResponse, retryAfter: number | null = null) {
+    super(body.error.message);
     this.name = "ApiError";
     this.status = status;
     this.body = body;
@@ -49,15 +49,15 @@ export class ApiError extends Error {
   }
 
   get isUnauthenticated(): boolean {
-    return this.status === 401 || this.body.code === "UNAUTHENTICATED";
+    return this.status === 401 || this.body.error.code === "UNAUTHENTICATED";
   }
 
   get isRateLimited(): boolean {
-    return this.status === 429 || this.body.code === "RATE_LIMITED";
+    return this.status === 429 || this.body.error.code === "RATE_LIMITED";
   }
 
   get isServiceUnavailable(): boolean {
-    return this.status === 503 || this.body.code === "SERVICE_UNAVAILABLE";
+    return this.status === 503 || this.body.error.code === "SERVICE_UNAVAILABLE";
   }
 }
 
@@ -220,31 +220,34 @@ export async function request<T>(
   if (!response.ok) {
     const retryAfter = parseRetryAfter(response);
 
-    let errorBody: ErrorBody;
+    let ErrorResponse: ErrorResponse;
     try {
       const errorData: unknown = await response.json();
       const parseResult = ErrorResponseSchema.safeParse(errorData);
       if (parseResult.success) {
-        errorBody = parseResult.data.error;
+        ErrorResponse = parseResult.data;
       } else {
-        errorBody = {
-          code: "INTERNAL_ERROR",
-          message: "Unexpected error response format",
-          request_id: "unknown",
-          details: [],
+        ErrorResponse = {
+          error: {
+            code: "INTERNAL_ERROR",
+            message: "Unexpected error response format",
+            request_id: "unknown",
+            details: [],
+          },
         };
       }
     } catch {
-      // Non-JSON error response
-      errorBody = {
-        code: "INTERNAL_ERROR",
-        message: `HTTP ${response.status}: ${response.statusText}`,
-        request_id: "unknown",
-        details: [],
+      ErrorResponse = {
+        error: {
+          code: "INTERNAL_ERROR",
+          message: `HTTP ${response.status}: ${response.statusText}`,
+          request_id: "unknown",
+          details: [],
+        },
       };
     }
 
-    const apiError = new ApiError(response.status, errorBody, retryAfter);
+    const apiError = new ApiError(response.status, ErrorResponse, retryAfter);
 
     // Handle 401 by calling unauthorized handler (unless skipped)
     if (apiError.isUnauthenticated && !options.skipUnauthorizedHandler && unauthorizedHandler) {
@@ -326,3 +329,8 @@ export const api = {
     return request("DELETE", path, schema, options);
   },
 } as const;
+
+
+
+
+
