@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import { ApiError } from "@/lib/api-client";
 import { HoldingCreateRequestSchema } from "@/lib/schemas/api";
 import type {
@@ -16,6 +16,16 @@ interface AddHoldingModalProps {
   onSubmitHolding: (payload: HoldingCreateRequest) => Promise<HoldingCreateResponse>;
 }
 
+const GOLD_UNITS: { value: EntryUnit; label: string }[] = [
+  { value: "TOLA", label: "Tola" },
+  { value: "TEN_GRAM", label: "10 Grams" },
+  { value: "GRAM", label: "Gram" },
+];
+
+const NON_GOLD_UNITS: { value: EntryUnit; label: string }[] = [
+  { value: "UNIT", label: "Unit" },
+];
+
 export function AddHoldingModal({
   isOpen,
   onClose,
@@ -29,6 +39,16 @@ export function AddHoldingModal({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const availableUnits = assetClass === "GOLD" ? GOLD_UNITS : NON_GOLD_UNITS;
+
+  useEffect(() => {
+    if (assetClass === "GOLD" && unit === "UNIT") {
+      setUnit("TOLA");
+    } else if (assetClass !== "GOLD" && !["UNIT"].includes(unit)) {
+      setUnit("UNIT");
+    }
+  }, [assetClass, unit]);
 
   if (!isOpen) {
     return null;
@@ -181,10 +201,11 @@ export function AddHoldingModal({
                 onChange={(e) => setUnit(e.target.value as EntryUnit)}
                 className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900"
               >
-                <option value="TOLA">Tola</option>
-                <option value="GRAM">Gram</option>
-                <option value="TEN_GRAM">10 Grams</option>
-                <option value="UNIT">Unit</option>
+                {availableUnits.map((u) => (
+                  <option key={u.value} value={u.value}>
+                    {u.label}
+                  </option>
+                ))}
               </select>
               {fieldErrors.unit && (
                 <p className="mt-1 text-xs text-red-600">{fieldErrors.unit}</p>

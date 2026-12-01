@@ -5,16 +5,18 @@
 import { render, screen } from '@testing-library/react';
 import { RouteGuard } from './RouteGuard';
 
-// Mock next/navigation
 const mockReplace = jest.fn();
+const mockSearchParams = new URLSearchParams();
+
 jest.mock('next/navigation', () => ({
   useRouter: () => ({
     replace: mockReplace,
     push: jest.fn(),
   }),
+  useSearchParams: () => mockSearchParams,
+  usePathname: () => '/onboarding',
 }));
 
-// Mock useAuth hook
 const mockUseAuth = jest.fn();
 jest.mock('@/contexts/AuthContext', () => ({
   useAuth: () => mockUseAuth(),
@@ -23,6 +25,7 @@ jest.mock('@/contexts/AuthContext', () => ({
 describe('RouteGuard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockSearchParams.delete('mode');
   });
 
   it('shows loading state while auth is loading', () => {
@@ -116,5 +119,56 @@ describe('RouteGuard', () => {
     );
 
     expect(mockReplace).toHaveBeenCalledWith('/onboarding');
+  });
+
+  it('allows user with hasProfile to access onboarding in edit mode', () => {
+    mockSearchParams.set('mode', 'edit');
+    
+    mockUseAuth.mockReturnValue({
+      user: {
+        id: '123',
+        email: 'test@example.com',
+        role: 'USER',
+        hasProfile: true,
+        firebaseUser: {},
+      },
+      loading: false,
+      error: null,
+    });
+
+    
+
+    render(
+      <RouteGuard requireAuth>
+        <div>Onboarding Edit Content</div>
+      </RouteGuard>
+    );
+
+    expect(screen.getByText('Onboarding Edit Content')).toBeInTheDocument();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it('redirects user with hasProfile from onboarding to dashboard when not in edit mode', () => {
+    mockUseAuth.mockReturnValue({
+      user: {
+        id: '123',
+        email: 'test@example.com',
+        role: 'USER',
+        hasProfile: true,
+        firebaseUser: {},
+      },
+      loading: false,
+      error: null,
+    });
+
+    
+
+    render(
+      <RouteGuard requireAuth>
+        <div>Onboarding Content</div>
+      </RouteGuard>
+    );
+
+    expect(mockReplace).toHaveBeenCalledWith('/dashboard');
   });
 });

@@ -424,11 +424,13 @@ class TestEmbeddingAdapter:
         with pytest.raises(ValueError, match="same dimension"):
             cosine_similarity([1.0], [1.0, 2.0])
 
-    def test_real_adapter_reports_missing_dependency(self):
+    def test_real_adapter_reports_missing_dependency(self, monkeypatch):
+        monkeypatch.setitem(sys.modules, "sentence_transformers", None)
         with pytest.raises(EmbeddingError, match="sentence-transformers"):
             LocalSentenceTransformerAdapter("paraphrase-multilingual-MiniLM-L12-v2")
 
-    def test_factory_falls_back_and_renames_the_model(self, settings_factory, caplog):
+    def test_factory_falls_back_and_renames_the_model(self, monkeypatch, settings_factory, caplog):
+        monkeypatch.setitem(sys.modules, "sentence_transformers", None)
         settings = settings_factory(
             DATABASE_URL="postgresql+psycopg://rahbar:rahbar@localhost:5432/rahbar",
             FIREBASE_PROJECT_ID="test-project",
@@ -441,7 +443,8 @@ class TestEmbeddingAdapter:
         assert adapter.model_name != settings.EMBEDDING_MODEL
         assert any("deterministic" in record.getMessage() for record in caplog.records)
 
-    def test_factory_can_refuse_to_fall_back(self, settings_factory):
+    def test_factory_can_refuse_to_fall_back(self, monkeypatch, settings_factory):
+        monkeypatch.setitem(sys.modules, "sentence_transformers", None)
         settings = settings_factory(
             DATABASE_URL="postgresql+psycopg://rahbar:rahbar@localhost:5432/rahbar",
             FIREBASE_PROJECT_ID="test-project",

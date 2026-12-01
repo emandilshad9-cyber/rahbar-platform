@@ -35,7 +35,19 @@ export default function LoginPage() {
     setIsSubmitting(true);
     try { await signInWithEmail(email, password); }
     catch (err) {
-      const message = err instanceof Error ? err.message : 'Sign in failed';
+      let message = 'Sign in failed';
+      if (err instanceof Error) {
+        const code = err.message.match(/auth\/([^)]+)/)?.[1];
+        if (code === 'the-service-is-currently-unavailable' || code === 'network-request-failed') {
+          message = 'Network error. Please check your connection and try again.';
+        } else if (code === 'too-many-requests') {
+          message = 'Too many attempts. Please try again later.';
+        } else if (code === 'wrong-password' || code === 'user-not-found') {
+          message = 'Invalid email or password.';
+        } else {
+          message = err.message;
+        }
+      }
       setFormError(message);
     } finally { setIsSubmitting(false); }
   }, [email, password, signInWithEmail]);

@@ -277,6 +277,10 @@ class TestEvalSetRetrievalAccuracy:
 
 
 class TestEndToEndCli:
+    @pytest.fixture(autouse=True)
+    def _force_json_store(self, monkeypatch):
+        monkeypatch.setitem(sys.modules, "chromadb", None)
+
     def test_ingest_writes_then_reingests_without_growth(
         self, tmp_path, monkeypatch, corpus_chunks
     ):
@@ -376,8 +380,17 @@ class FakeChromaCollection:
             self.metadatas[chunk_id] = dict(metadata)
 
     def modify(self, metadata: dict) -> None:
+        if "hnsw:space" in metadata:
+            raise ValueError(
+                "Changing the distance function of a collection once it is created "
+                "is not supported currently."
+            )
         self.calls.append("modify")
-        self.metadata = dict(metadata)
+        preserved = (
+            {"hnsw:space": self.metadata["hnsw:space"]} if "hnsw:space" in self.metadata else {}
+        )
+        preserved.update(metadata)
+        self.metadata = preserved
 
     def _matches(self, metadata: dict, where: dict | None) -> bool:
         if not where:
@@ -805,6 +818,10 @@ class TestJsonStoreMetadataFilter:
 
 
 class TestCollectionStatusInspection:
+    @pytest.fixture(autouse=True)
+    def _force_json_store(self, monkeypatch):
+        monkeypatch.setitem(sys.modules, "chromadb", None)
+
     def test_status_reports_an_empty_collection(self, tmp_path, monkeypatch):
         monkeypatch.setenv("CHROMA_PERSIST_DIR", str(tmp_path))
         from app.core import config

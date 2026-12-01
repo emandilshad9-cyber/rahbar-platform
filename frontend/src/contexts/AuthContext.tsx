@@ -21,8 +21,9 @@ import {
   type ReactNode,
 } from 'react';
 import type { User as FirebaseUser } from 'firebase/auth';
+import { useRouter } from 'next/navigation';
 import type { AuthSyncResponse, UserRole } from '@/types/api';
-import { setTokenProvider, setUnauthorizedHandler, ApiError } from '@/lib/api-client';
+import { setTokenProvider, setUnauthorizedHandler, setTokenRefresher, ApiError } from '@/lib/api-client';
 import { syncUser } from '@/lib/api/auth';
 import { onAuthChange, getIdToken } from '@/lib/firebase/auth';
 
@@ -55,6 +56,8 @@ interface AuthProviderProps {
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
+  const router = useRouter();
+  const signOutInProgressRef = useRef(false);
   const [state, setState] = useState<AuthState>({
     user: null,
     loading: true,
@@ -90,39 +93,51 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, []);
 
   const handleSignOut = useCallback(async () => {
+    if (signOutInProgressRef.current) {
+      return;
+    }
+    signOutInProgressRef.current = true;
     try {
       const { signOut } = await import('@/lib/firebase/auth');
       await signOut();
     } catch {
       // Ignore sign out errors
+    } finally {
+      signOutInProgressRef.current = false;
     }
     setState({ user: null, loading: false, error: null });
-
-    if (typeof window !== 'undefined') {
-      window.location.href = '/login';
-    }
-  }, []);
+    router.replace('/login');
+  }, [router]);
 
   useEffect(() => {
     const getToken = async (): Promise<string | null> => {
       if (!state.user?.firebaseUser) {
         return getIdToken();
       }
-      return state.user.firebaseUser.getIdToken(false);
+      try {
+        return state.user.firebaseUser.getIdToken(false);
+      } catch {
+        return state.user.firebaseUser.getIdToken();
+      }
+    };
+    const refreshToken = async (): Promise<string | null> => {
+      if (!state.user?.firebaseUser) {
+        return null;
+      }
+      try {
+        return await state.user.firebaseUser.getIdToken(true);
+      } catch {
+        return null;
+      }
     };
     setTokenProvider(getToken);
+    setTokenRefresher(refreshToken);
     setUnauthorizedHandler(handleSignOut);
   }, [state.user, handleSignOut]);
 
   useEffect(() => {
     let mounted = true;
     let unsubscribe: (() => void) | undefined;
-
-    const fallbackTimer = setTimeout(() => {
-      if (mounted) {
-        setState(prev => (prev.loading ? { ...prev, loading: false } : prev));
-      }
-    }, 3000);
 
     try {
       setTokenProvider(getIdToken);
@@ -163,7 +178,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     return () => {
       mounted = false;
-      clearTimeout(fallbackTimer);
       unsubscribe?.();
     };
   }, [syncWithBackend]);
@@ -184,7 +198,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, []);
 
   const handleSignInWithEmail = useCallback(async (email: string, password: string) => {
-    setState(prev => ({ ...prev, loading: true, error: null }));
+    setState(prev => ({ ...prev, error: null }));
     try {
       const { signInWithEmail } = await import('@/lib/firebase/auth');
       await signInWithEmail(email, password);

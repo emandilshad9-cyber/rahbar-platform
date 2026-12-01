@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+﻿import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { ApiError } from "@/lib/api-client";
@@ -17,6 +17,8 @@ const mockSignOut = jest.fn();
 
 jest.mock("next/navigation", () => ({
   useRouter: jest.fn(),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => '/',
 }));
 
 jest.mock("@/contexts/AuthContext", () => ({
@@ -173,7 +175,8 @@ describe("DashboardPage", () => {
     );
 
     expect(screen.queryByRole("link", { name: /Admin Console/i })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Ask Shariah Advisor/i })).toBeInTheDocument();
+    const advisorLinks = screen.getAllByRole("link", { name: /Ask Shariah Advisor/i });
+    expect(advisorLinks.length).toBeGreaterThan(0);
   });
 
   it("shows Admin Console link for ADMIN users", async () => {

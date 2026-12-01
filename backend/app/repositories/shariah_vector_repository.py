@@ -395,10 +395,13 @@ class ChromaVectorStore:
             metadatas=[record.metadata for record in records],
         )
 
-        # modify() replaces collection metadata, so the distance-space setting
-        # and any existing digest must be carried over explicitly.
-        merged = dict(DEFAULT_CHROMA_METADATA)
-        merged.update(self._collection.metadata or {})
+        # modify() replaces collection metadata, so any existing digest and
+        # hnsw:space must be carried over. Newer ChromaDB raises ValueError
+        # if hnsw:space is passed to modify() even when unchanged, so we
+        # preserve it from the existing metadata but do not explicitly set it.
+        existing_metadata = self._collection.metadata or {}
+        merged = dict(existing_metadata)
+
         merged.update(
             {
                 "embedding_model": model,
@@ -409,6 +412,9 @@ class ChromaVectorStore:
         )
         if corpus_sha256 is not None:
             merged["corpus_sha256"] = corpus_sha256
+
+        # Remove hnsw:space before calling modify() to avoid ChromaDB ValueError
+        merged.pop("hnsw:space", None)
         self._collection.modify(metadata=merged)
 
         updated = sum(1 for record in records if record.chunk_id in existing)

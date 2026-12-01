@@ -1,4 +1,7 @@
-"use client";
+'use client';
+
+export const dynamic = 'force-dynamic';
+
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -134,8 +137,8 @@ export default function DashboardPage() {
   };
 
   const handleDeleteHolding = async (holdingId: string): Promise<void> => {
-    await deleteHolding(holdingId);
-    await loadPortfolio();
+    const updatedPortfolio = await deleteHolding(holdingId);
+    setPortfolio(updatedPortfolio);
   };
 
   const handleSignOut = async () => {
