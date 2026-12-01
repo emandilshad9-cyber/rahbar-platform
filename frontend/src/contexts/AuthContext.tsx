@@ -23,7 +23,7 @@ import {
 import type { User as FirebaseUser } from 'firebase/auth';
 import { useRouter } from 'next/navigation';
 import type { AuthSyncResponse, UserRole } from '@/types/api';
-import { setTokenProvider, setUnauthorizedHandler, ApiError } from '@/lib/api-client';
+import { setTokenProvider, setUnauthorizedHandler, setTokenRefresher, ApiError } from '@/lib/api-client';
 import { syncUser } from '@/lib/api/auth';
 import { onAuthChange, getIdToken } from '@/lib/firebase/auth';
 
@@ -120,19 +120,24 @@ export function AuthProvider({ children }: AuthProviderProps) {
         return state.user.firebaseUser.getIdToken();
       }
     };
+    const refreshToken = async (): Promise<string | null> => {
+      if (!state.user?.firebaseUser) {
+        return null;
+      }
+      try {
+        return await state.user.firebaseUser.getIdToken(true);
+      } catch {
+        return null;
+      }
+    };
     setTokenProvider(getToken);
+    setTokenRefresher(refreshToken);
     setUnauthorizedHandler(handleSignOut);
   }, [state.user, handleSignOut]);
 
   useEffect(() => {
     let mounted = true;
     let unsubscribe: (() => void) | undefined;
-
-    const fallbackTimer = setTimeout(() => {
-      if (mounted) {
-        setState(prev => (prev.loading ? { ...prev, loading: false } : prev));
-      }
-    }, 5000);
 
     try {
       setTokenProvider(getIdToken);
@@ -173,7 +178,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     return () => {
       mounted = false;
-      clearTimeout(fallbackTimer);
       unsubscribe?.();
     };
   }, [syncWithBackend]);

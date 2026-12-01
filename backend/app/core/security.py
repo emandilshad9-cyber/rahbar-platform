@@ -60,6 +60,7 @@ class FirebaseTokenVerifier:
             decoded = firebase_admin.auth.verify_id_token(
                 token,
                 check_revoked=False,
+                clock_skew_seconds=10,
             )
 
             # Validate decoded payload structure
@@ -93,9 +94,9 @@ class FirebaseTokenVerifier:
                 status_code=401,
                 headers={"WWW-Authenticate": "Bearer"},
             ) from None
-        except InvalidIdTokenError:
+        except InvalidIdTokenError as exc:
             logger.warning(
-                "Token verification failed", extra={"error_class": "InvalidIdTokenError"}
+                "Token verification failed", extra={"error_class": "InvalidIdTokenError", "detail": str(exc)}
             )
             raise AppError(
                 code=ErrorCode.UNAUTHENTICATED,

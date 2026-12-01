@@ -1,6 +1,5 @@
 import { api } from "@/lib/api-client";
 import {
-  EmptyResponseSchema,
   HoldingCreateResponseSchema,
   PortfolioSummaryResponseSchema,
 } from "@/lib/schemas/api";
@@ -20,6 +19,6 @@ export async function createHolding(
   return api.post("/portfolio/holdings", HoldingCreateResponseSchema, payload);
 }
 
-export async function deleteHolding(holdingId: string): Promise<void> {
-  await api.delete(`/portfolio/holdings/${holdingId}`, EmptyResponseSchema);
+export async function deleteHolding(holdingId: string): Promise<PortfolioSummaryResponse> {
+  return api.delete(`/portfolio/holdings/${holdingId}`, PortfolioSummaryResponseSchema);
 }

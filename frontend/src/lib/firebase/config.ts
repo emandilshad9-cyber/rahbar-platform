@@ -6,7 +6,7 @@
  */
 
 import { initializeApp, getApps, type FirebaseApp } from "firebase/app";
-import { getAuth, type Auth } from "firebase/auth";
+import { getAuth, setPersistence, browserLocalPersistence, type Auth } from "firebase/auth";
 
 /**
  * Firebase configuration from environment variables.
@@ -59,5 +59,7 @@ export function getFirebaseApp(): FirebaseApp {
  * Get Firebase Auth instance.
  */
 export function getFirebaseAuth(): Auth {
-  return getAuth(getFirebaseApp());
+  const auth = getAuth(getFirebaseApp());
+  setPersistence(auth, browserLocalPersistence).catch(() => {});
+  return auth;
 }

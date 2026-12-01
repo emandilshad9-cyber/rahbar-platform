@@ -134,8 +134,8 @@ export default function DashboardPage() {
   };
 
   const handleDeleteHolding = async (holdingId: string): Promise<void> => {
-    await deleteHolding(holdingId);
-    await loadPortfolio();
+    const updatedPortfolio = await deleteHolding(holdingId);
+    setPortfolio(updatedPortfolio);
   };
 
   const handleSignOut = async () => {
