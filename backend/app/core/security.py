@@ -96,7 +96,8 @@ class FirebaseTokenVerifier:
             ) from None
         except InvalidIdTokenError as exc:
             logger.warning(
-                "Token verification failed", extra={"error_class": "InvalidIdTokenError", "detail": str(exc)}
+                "Token verification failed",
+                extra={"error_class": "InvalidIdTokenError", "detail": str(exc)},
             )
             raise AppError(
                 code=ErrorCode.UNAUTHENTICATED,
