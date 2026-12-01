@@ -1,13 +1,4 @@
-/**
- * Zod schemas for API response validation.
- * All API responses are validated through these schemas.
- */
-
 import { z } from "zod";
-
-// ============================================================================
-// Enum Schemas
-// ============================================================================
 
 export const UserRoleSchema = z.enum(["USER", "ADMIN"]);
 
@@ -25,10 +16,6 @@ export const ErrorCodeSchema = z.enum([
   "SERVICE_UNAVAILABLE",
 ]);
 
-// ============================================================================
-// Health Check Schemas
-// ============================================================================
-
 export const HealthResponseSchema = z.object({
   status: z.literal("ok"),
 });
@@ -38,20 +25,12 @@ export const ReadinessResponseSchema = z.object({
   checks: z.record(z.string(), z.string()),
 });
 
-// ============================================================================
-// Auth Schemas
-// ============================================================================
-
 export const AuthSyncResponseSchema = z.object({
   user_id: z.string().uuid(),
   email: z.string().email().nullable(),
   role: UserRoleSchema,
   has_profile: z.boolean(),
 });
-
-// ============================================================================
-// Error Schemas
-// ============================================================================
 
 export const ErrorDetailSchema = z.object({
   field: z.string(),
@@ -69,19 +48,11 @@ export const ErrorResponseSchema = z.object({
   error: ErrorBodySchema,
 });
 
-// ============================================================================
-// Inferred Types (use api.d.ts types for general use; these are for validation)
-// ============================================================================
-
 export type HealthResponseParsed = z.infer<typeof HealthResponseSchema>;
 export type ReadinessResponseParsed = z.infer<typeof ReadinessResponseSchema>;
 export type AuthSyncResponseParsed = z.infer<typeof AuthSyncResponseSchema>;
 export type ErrorResponseParsed = z.infer<typeof ErrorResponseSchema>;
 export type ErrorBodyParsed = z.infer<typeof ErrorBodySchema>;
-
-// ============================================================================
-// Financial Profile Schemas
-// ============================================================================
 
 export const RiskToleranceSchema = z.enum(["CONSERVATIVE", "MODERATE", "GROWTH"]);
 
@@ -124,3 +95,121 @@ export const FinancialProfileResponseSchema = z.object({
 });
 
 export type FinancialProfileResponseParsed = z.infer<typeof FinancialProfileResponseSchema>;
+
+export const PriceOriginSchema = z.enum(["LIVE_API", "CACHE", "HISTORY_FALLBACK"]);
+
+export const PriceChangeSchema = z.object({
+  window: z.string(),
+  available: z.boolean(),
+  reason: z.string().nullable(),
+  from_date: z.string().nullable(),
+  from_price: z.string().nullable(),
+  to_price: z.string().nullable(),
+  change_pct: z.string().nullable(),
+});
+
+export const GoldCurrentResponseSchema = z.object({
+  pkr_per_tola: z.string(),
+  pkr_per_10g: z.string(),
+  pkr_per_gram: z.string(),
+  usd_per_oz: z.string().nullable(),
+  usd_pkr: z.string().nullable(),
+  price_date: z.string(),
+  fetched_at: z.string(),
+  source: PriceOriginSchema,
+  is_stale: z.boolean(),
+  changes: z.array(PriceChangeSchema),
+  high_365d: z.string().nullable(),
+  low_365d: z.string().nullable(),
+  disclaimer: z.string().optional(),
+});
+
+export const AssetClassSchema = z.enum(["GOLD", "STOCK", "PROPERTY", "BUSINESS"]);
+
+export const EntryUnitSchema = z.enum(["TOLA", "GRAM", "TEN_GRAM", "UNIT"]);
+
+export const HoldingRecordSchema = z.object({
+  id: z.string(),
+  asset_class: AssetClassSchema,
+  entered_quantity: z.string(),
+  entered_unit: EntryUnitSchema,
+  entered_price_pkr: z.string(),
+  purchase_date: z.string(),
+  quantity_grams: z.string(),
+  quantity_tola: z.string(),
+  buy_price_per_gram: z.string(),
+  total_invested: z.string(),
+  created_at: z.string(),
+});
+
+export const HoldingCreateRequestSchema = z.object({
+  asset_class: AssetClassSchema.default("GOLD"),
+  quantity: z
+    .string()
+    .trim()
+    .min(1, "Quantity is required")
+    .regex(/^\d+(\.\d+)?$/, "Quantity must be a positive number")
+    .refine((val) => !/^0+(\.0+)?$/.test(val), "Quantity must be greater than 0"),
+  unit: EntryUnitSchema,
+  buy_price_pkr: z
+    .string()
+    .trim()
+    .min(1, "Buy price is required")
+    .regex(/^\d+(\.\d+)?$/, "Buy price must be a positive number")
+    .refine((val) => !/^0+(\.0+)?$/.test(val), "Buy price must be greater than 0"),
+  purchase_date: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Purchase date is required"),
+});
+
+export const HoldingCreateResponseSchema = z.object({
+  holding: HoldingRecordSchema,
+  warnings: z.array(z.enum(["PRICE_DEVIATION"])),
+});
+
+export const HoldingValuationSchema = z.object({
+  id: z.string(),
+  asset_class: AssetClassSchema,
+  entered_quantity: z.string(),
+  entered_unit: EntryUnitSchema,
+  entered_price_pkr: z.string(),
+  purchase_date: z.string(),
+  quantity_grams: z.string(),
+  quantity_tola: z.string(),
+  buy_price_per_gram: z.string(),
+  total_invested: z.string(),
+  current_value: z.string(),
+  unrealised_pl: z.string(),
+  unrealised_return_pct: z.string().nullable(),
+  portfolio_weight_pct: z.string().nullable(),
+});
+
+export const AllocationEntrySchema = z.object({
+  asset_class: AssetClassSchema,
+  current_value: z.string(),
+  weight_pct: z.string().nullable(),
+});
+
+export const PriceMetaSchema = z.object({
+  pkr_per_gram: z.string(),
+  fetched_at: z.string(),
+  source: PriceOriginSchema,
+  is_stale: z.boolean(),
+});
+
+export const PortfolioSummaryResponseSchema = z.object({
+  total_invested: z.string(),
+  current_value: z.string(),
+  net_pl: z.string(),
+  net_pl_pct: z.string().nullable(),
+  total_grams: z.string(),
+  total_tola: z.string(),
+  holdings_count: z.number().int(),
+  holdings: z.array(HoldingValuationSchema),
+  allocation: z.array(AllocationEntrySchema),
+  price_meta: PriceMetaSchema.nullable(),
+  disclaimer: z.string().optional(),
+});
+
+export const EmptyResponseSchema = z.void().or(z.undefined()).or(z.null());
