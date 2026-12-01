@@ -400,9 +400,7 @@ class ChromaVectorStore:
         # if hnsw:space is passed to modify() even when unchanged, so we
         # preserve it from the existing metadata but do not explicitly set it.
         existing_metadata = self._collection.metadata or {}
-        merged = {}
-        for key, value in existing_metadata.items():
-            merged[key] = value
+        merged = dict(existing_metadata)
 
         merged.update(
             {
