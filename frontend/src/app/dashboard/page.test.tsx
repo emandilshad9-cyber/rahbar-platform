@@ -140,7 +140,7 @@ const sampleGoldHistory = {
 
 describe("DashboardPage", () => {
   beforeEach(() => {
-    jest.resetAllMocks();
+    jest.resetAllMocks(); (getGoldHistory as jest.Mock).mockResolvedValue({ range: '3M', start_date: '2026-09-01', end_date: '2026-12-01', count: 2, points: [{ date: '2026-09-01', pkr_per_tola: '270000.00', pkr_per_10g: '231480.00' }, { date: '2026-12-01', pkr_per_tola: '285000.00', pkr_per_10g: '244340.00' }] });
     jest.clearAllTimers();
     jest.restoreAllMocks();
     (useAuth as jest.Mock).mockReturnValue({
