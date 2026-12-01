@@ -293,6 +293,8 @@ Mapping: other 4xx status codes that don't have a specific code map to `VALIDATI
 - firebase-admin==7.8.0 (added in Step 1.4 for ID-token verification)
 - httpx==0.28.1 (added in Step 2.2; moved from dev to runtime in the Release 1 readiness audit)
 - tzdata==2026.6 (added in the Track B audit cleanup; see the explicit timezone-data note below)
+- chromadb==1.5.9 (added for the Shariah corpus vector store; see the vector and embedding pins note below)
+- sentence-transformers==6.3.0 (added for the local embedding adapter; see the vector and embedding pins note below)
 
 **Dev (`requirements-dev.txt`):**
 
@@ -305,6 +307,8 @@ Mapping: other 4xx status codes that don't have a specific code map to `VALIDATI
 **Explicit declaration of `tzdata` (Track B audit cleanup).** `app/services/market_service.py` resolves the trading day with `ZoneInfo("Asia/Karachi")`. Python's `zoneinfo` reads the operating system's IANA database first and falls back to the `tzdata` package; Linux and macOS ship that database, but Windows does not, so on Windows the import raises `ZoneInfoNotFoundError` unless `tzdata` is installed. It was present only transitively, because `psycopg` requires `tzdata; sys_platform == "win32"`. The Track B audit flagged relying on another package's platform marker for a correctness-critical import as fragile: if a future psycopg release drops that marker, `local_today()` breaks at import time on every Windows machine and nothing in our own dependency file explains why. `tzdata==2026.6` is now declared explicitly in `requirements.txt`. The resolved version is unchanged.
 
 The pin is deliberately **unconditional** rather than carrying `; sys_platform == "win32"`. `zoneinfo` still prefers the system database where one exists, so the package only acts as a fallback on Linux and macOS, but declaring it for every platform also covers slim and distroless container images that strip `/usr/share/zoneinfo`, and it keeps one pinned IANA revision across CI and developer machines instead of inheriting whatever the host operating system ships.
+
+**Pinned `chromadb` and `sentence-transformers` (backend hardening, Audit Defect #3).** `app/repositories/shariah_vector_repository.py` imports `chromadb` lazily as the vector store backend; `app/services/adapters/embedding.py` imports `sentence_transformers.SentenceTransformer` lazily to build the local embedding adapter (`paraphrase-multilingual-MiniLM-L12-v2`, Whitepaper v2.2 Section 4). Both were previously optional and undeclared, so a developer or CI pipeline that installed them would receive whatever `pip` resolved on that day. Resolver drift here breaks the ingestion-time / query-time embedding compatibility invariant (`EmbeddingAdapter` dimension and model name are recorded against the stored vectors; the app refuses to start on a mismatch). `chromadb==1.5.9` and `sentence-transformers==6.3.0` are now declared explicitly in `requirements.txt`. These pins fix the vector store and embedding model in lockstep with every other runtime dependency, and the lazy imports still allow environments without them to run the deterministic embedding fallback and the JSON vector store.
 
 **Test marker:** `db: needs a real PostgreSQL` for tests that require a running database. Command `pytest -m "not db"` skips them on machines without Docker.
 
