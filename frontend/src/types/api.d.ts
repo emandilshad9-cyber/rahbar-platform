@@ -262,3 +262,83 @@ export interface ChatMessageResponse {
   degraded: boolean;
   disclaimer: string;
 }
+
+export type AuditStatus = "PENDING" | "VERIFIED_COMPLIANT" | "NEEDS_REFINEMENT";
+
+export type ReviewStatus = "DRAFT" | "REVIEWED" | "APPROVED";
+
+export interface KnowledgeBaseSource {
+  id: string;
+  title: string;
+  source_type: string;
+  standard_reference: string | null;
+  review_status: ReviewStatus;
+  shariah_certified: boolean;
+  chunk_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface KnowledgeBaseSourceDetail extends KnowledgeBaseSource {
+  content_summary: string | null;
+  metadata: Record<string, unknown>;
+}
+
+export interface KnowledgeBaseListResponse {
+  items: KnowledgeBaseSource[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface UpdateReviewStatusRequest {
+  review_status: ReviewStatus;
+  shariah_certified: boolean;
+}
+
+export interface AuditMessageRecord {
+  message_id: string;
+  session_id: string;
+  sender: MessageSender;
+  content: string;
+  audit_status: AuditStatus;
+  reviewer_notes: string | null;
+  cited_sources: CitedSource[];
+  guard_flags: string[];
+  created_at: string;
+  user_email: string | null;
+}
+
+export interface AuditMessagesListResponse {
+  items: AuditMessageRecord[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface UpdateAuditStatusRequest {
+  audit_status: AuditStatus;
+  reviewer_notes?: string | null;
+}
+
+export interface SystemMetrics {
+  total_users: number;
+  active_sessions: number;
+  total_messages: number;
+  pending_audits: number;
+  knowledge_sources: number;
+  draft_sources: number;
+}
+
+export interface ComponentHealth {
+  name: string;
+  status: "ok" | "failed";
+  last_checked: string;
+  details?: Record<string, unknown>;
+}
+
+export interface SystemHealthResponse {
+  overall_status: "ok" | "degraded" | "down";
+  components: ComponentHealth[];
+  metrics: SystemMetrics;
+}
