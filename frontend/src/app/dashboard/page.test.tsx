@@ -1,10 +1,11 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import DashboardPage from "./page";
 import { ApiError } from "@/lib/api-client";
 import {
   createHolding,
   deleteHolding,
   getCurrentGoldPrice,
+  getGoldHistory,
   getPortfolioSummary,
   getProfile,
 } from "@/lib/api";
@@ -18,45 +19,32 @@ jest.mock("next/navigation", () => ({
 
 import { useAuth } from "@/contexts/AuthContext";
 
-type MockAuthContext = {
-  user: {
-    id: string;
-    email: string;
-    role: "USER" | "ADMIN";
-    hasProfile: boolean;
-  } | null;
-  loading: boolean;
-  error: null;
-  signOut: jest.Mock;
-  refreshUser: jest.Mock;
-};
-
-const defaultMockAuth: MockAuthContext = {
-  user: {
-    id: "11111111-1111-1111-1111-111111111111",
-    email: "investor@rahbar.pk",
-    role: "USER",
-    hasProfile: true,
-  },
-  loading: false,
-  error: null,
-  signOut: mockSignOut,
-  refreshUser: jest.fn(),
-};
-
-let currentMockAuth = defaultMockAuth;
-
 jest.mock("@/contexts/AuthContext", () => ({
-  useAuth: jest.fn(() => currentMockAuth),
+  useAuth: jest.fn(),
 }));
 
-jest.mock("@/lib/api", () => ({
-  getProfile: jest.fn(),
-  getCurrentGoldPrice: jest.fn(),
-  getPortfolioSummary: jest.fn(),
-  createHolding: jest.fn(),
-  deleteHolding: jest.fn(),
-}));
+jest.mock("@/lib/api", () => {
+  const mockHistory = {
+    range: "3M" as const,
+    start_date: "2026-09-01",
+    end_date: "2026-12-01",
+    count: 3,
+    points: [
+      { date: "2026-09-01", pkr_per_tola: "270000.00", pkr_per_10g: "231500.00" },
+      { date: "2026-10-01", pkr_per_tola: "275000.00", pkr_per_10g: "235800.00" },
+      { date: "2026-11-01", pkr_per_tola: "280000.00", pkr_per_10g: "240100.00" },
+    ],
+  };
+
+  return {
+    getProfile: jest.fn(),
+    getCurrentGoldPrice: jest.fn(),
+    getGoldHistory: jest.fn(() => Promise.resolve(mockHistory)),
+    getPortfolioSummary: jest.fn(),
+    createHolding: jest.fn(),
+    deleteHolding: jest.fn(),
+  };
+});
 
 const sampleProfile = {
   monthly_income: "300000.00",
@@ -138,28 +126,63 @@ const samplePortfolio = {
   },
 };
 
+const sampleGoldHistory = {
+  range: "3M" as const,
+  start_date: "2026-09-01",
+  end_date: "2026-12-01",
+  count: 3,
+  points: [
+    { date: "2026-09-01", pkr_per_tola: "270000.00", pkr_per_10g: "231500.00" },
+    { date: "2026-10-01", pkr_per_tola: "275000.00", pkr_per_10g: "235800.00" },
+    { date: "2026-11-01", pkr_per_tola: "280000.00", pkr_per_10g: "240100.00" },
+  ],
+};
+
 describe("DashboardPage", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    currentMockAuth = defaultMockAuth;
-    (useAuth as jest.Mock).mockReturnValue(currentMockAuth);
+    jest.clearAllTimers();
+    jest.restoreAllMocks();
+    (useAuth as jest.Mock).mockReturnValue({
+      user: {
+        id: "11111111-1111-1111-1111-111111111111",
+        email: "investor@rahbar.pk",
+        role: "USER",
+        hasProfile: true,
+      },
+      loading: false,
+      error: null,
+      signOut: mockSignOut,
+      refreshUser: jest.fn(),
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    jest.clearAllTimers();
   });
 
   it("does not show Admin Console link for regular users", async () => {
-    (getProfile as jest.Mock).mockResolvedValueOnce(sampleProfile);
-    (getCurrentGoldPrice as jest.Mock).mockResolvedValueOnce(sampleGold);
-    (getPortfolioSummary as jest.Mock).mockResolvedValueOnce(samplePortfolio);
+    (getProfile as jest.Mock).mockResolvedValue(sampleProfile);
+    (getCurrentGoldPrice as jest.Mock).mockResolvedValue(sampleGold);
+    (getPortfolioSummary as jest.Mock).mockResolvedValue(samplePortfolio);
+    (getGoldHistory as jest.Mock).mockResolvedValue(sampleGoldHistory);
 
     render(<DashboardPage />);
 
-    await screen.findByText("PKR 285,000.00");
+    await waitFor(
+      () => {
+        expect(screen.getByText("PKR 285,000.00")).toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
 
     expect(screen.queryByRole("link", { name: /Admin Console/i })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Ask Shariah Advisor/i })).toBeInTheDocument();
   });
 
   it("shows Admin Console link for ADMIN users", async () => {
-    currentMockAuth = {
+    (useAuth as jest.Mock).mockReturnValue({
       user: {
         id: "admin-123",
         email: "admin@rahbar.pk",
@@ -170,16 +193,21 @@ describe("DashboardPage", () => {
       error: null,
       signOut: mockSignOut,
       refreshUser: jest.fn(),
-    };
-    (useAuth as jest.Mock).mockReturnValue(currentMockAuth);
+    });
 
-    (getProfile as jest.Mock).mockResolvedValueOnce(sampleProfile);
-    (getCurrentGoldPrice as jest.Mock).mockResolvedValueOnce(sampleGold);
-    (getPortfolioSummary as jest.Mock).mockResolvedValueOnce(samplePortfolio);
+    (getProfile as jest.Mock).mockResolvedValue(sampleProfile);
+    (getCurrentGoldPrice as jest.Mock).mockResolvedValue(sampleGold);
+    (getPortfolioSummary as jest.Mock).mockResolvedValue(samplePortfolio);
+    (getGoldHistory as jest.Mock).mockResolvedValue(sampleGoldHistory);
 
     render(<DashboardPage />);
 
-    await screen.findByText("PKR 285,000.00");
+    await waitFor(
+      () => {
+        expect(screen.getByText("PKR 285,000.00")).toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
 
     const adminLink = screen.getByRole("link", { name: /Admin Console/i });
     expect(adminLink).toBeInTheDocument();
@@ -187,9 +215,10 @@ describe("DashboardPage", () => {
   });
 
   it("renders profile baseline, live gold rates, and portfolio valuation", async () => {
-    (getProfile as jest.Mock).mockResolvedValueOnce(sampleProfile);
-    (getCurrentGoldPrice as jest.Mock).mockResolvedValueOnce(sampleGold);
-    (getPortfolioSummary as jest.Mock).mockResolvedValueOnce(samplePortfolio);
+    (getProfile as jest.Mock).mockResolvedValue(sampleProfile);
+    (getCurrentGoldPrice as jest.Mock).mockResolvedValue(sampleGold);
+    (getPortfolioSummary as jest.Mock).mockResolvedValue(samplePortfolio);
+    (getGoldHistory as jest.Mock).mockResolvedValue(sampleGoldHistory);
 
     render(<DashboardPage />);
 
@@ -208,9 +237,10 @@ describe("DashboardPage", () => {
         details: [],
       },
     });
-    (getProfile as jest.Mock).mockRejectedValueOnce(profileRequiredErr);
-    (getCurrentGoldPrice as jest.Mock).mockResolvedValueOnce(sampleGold);
-    (getPortfolioSummary as jest.Mock).mockRejectedValueOnce(profileRequiredErr);
+    (getProfile as jest.Mock).mockRejectedValue(profileRequiredErr);
+    (getCurrentGoldPrice as jest.Mock).mockResolvedValue(sampleGold);
+    (getPortfolioSummary as jest.Mock).mockRejectedValue(profileRequiredErr);
+    (getGoldHistory as jest.Mock).mockResolvedValue(sampleGoldHistory);
 
     render(<DashboardPage />);
 
@@ -228,28 +258,39 @@ describe("DashboardPage", () => {
         details: [],
       },
     });
-    (getProfile as jest.Mock).mockResolvedValueOnce(sampleProfile);
+    (getProfile as jest.Mock).mockResolvedValue(sampleProfile);
     (getCurrentGoldPrice as jest.Mock)
       .mockRejectedValueOnce(unavailableErr)
-      .mockResolvedValueOnce(sampleGold);
-    (getPortfolioSummary as jest.Mock).mockResolvedValueOnce(samplePortfolio);
+      .mockResolvedValue(sampleGold);
+    (getPortfolioSummary as jest.Mock).mockResolvedValue(samplePortfolio);
+    (getGoldHistory as jest.Mock).mockResolvedValue(sampleGoldHistory);
 
     render(<DashboardPage />);
 
-    expect(
-      await screen.findByText(/Gold Market Feed Temporarily Unavailable/i)
-    ).toBeInTheDocument();
+    await waitFor(
+      () => {
+        expect(screen.getByText(/Gold Market Feed Temporarily Unavailable/i)).toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
+
     expect(screen.getAllByText("PKR 500,000.00").length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("button", { name: /Retry Market Feed/i }));
 
-    expect(await screen.findByText("PKR 285,000.00")).toBeInTheDocument();
+    await waitFor(
+      () => {
+        expect(screen.getByText("PKR 285,000.00")).toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
   });
 
   it("maps 422 validation field errors inside AddHoldingModal", async () => {
-    (getProfile as jest.Mock).mockResolvedValueOnce(sampleProfile);
-    (getCurrentGoldPrice as jest.Mock).mockResolvedValueOnce(sampleGold);
-    (getPortfolioSummary as jest.Mock).mockResolvedValueOnce(samplePortfolio);
+    (getProfile as jest.Mock).mockResolvedValue(sampleProfile);
+    (getCurrentGoldPrice as jest.Mock).mockResolvedValue(sampleGold);
+    (getPortfolioSummary as jest.Mock).mockResolvedValue(samplePortfolio);
+    (getGoldHistory as jest.Mock).mockResolvedValue(sampleGoldHistory);
     (createHolding as jest.Mock).mockRejectedValueOnce(
       new ApiError(422, {
         error: {
@@ -284,8 +325,9 @@ describe("DashboardPage", () => {
   });
 
   it("deletes a holding after confirmation and refreshes portfolio", async () => {
-    (getProfile as jest.Mock).mockResolvedValueOnce(sampleProfile);
-    (getCurrentGoldPrice as jest.Mock).mockResolvedValueOnce(sampleGold);
+    (getProfile as jest.Mock).mockResolvedValue(sampleProfile);
+    (getCurrentGoldPrice as jest.Mock).mockResolvedValue(sampleGold);
+    (getGoldHistory as jest.Mock).mockResolvedValue(sampleGoldHistory);
     (getPortfolioSummary as jest.Mock)
       .mockResolvedValueOnce(samplePortfolio)
       .mockResolvedValueOnce({

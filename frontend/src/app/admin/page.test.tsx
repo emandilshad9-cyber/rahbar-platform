@@ -324,11 +324,17 @@ describe('AdminPage', () => {
       await userEvent.click(auditTab);
 
       await waitFor(() => {
-        expect(screen.getByText(/Gold investment is permissible/)).toBeInTheDocument();
+        expect(screen.getByText('PENDING')).toBeInTheDocument();
       });
 
-      expect(screen.getByText('PENDING')).toBeInTheDocument();
       expect(screen.getByText('user@example.com')).toBeInTheDocument();
+
+      const expandButton = screen.getByRole('button', { name: /Expand/i });
+      await userEvent.click(expandButton);
+
+      await waitFor(() => {
+        expect(screen.getByText(/Gold investment is permissible/)).toBeInTheDocument();
+      });
     });
 
     it('allows verifying messages as compliant', async () => {
@@ -340,7 +346,7 @@ describe('AdminPage', () => {
       await userEvent.click(auditTab);
 
       await waitFor(() => {
-        expect(screen.getByText(/Gold investment is permissible/)).toBeInTheDocument();
+        expect(screen.getByText('user@example.com')).toBeInTheDocument();
       });
 
       const verifyButton = screen.getByRole('button', { name: /Verify Compliant/i });
@@ -364,7 +370,7 @@ describe('AdminPage', () => {
       await userEvent.click(auditTab);
 
       await waitFor(() => {
-        expect(screen.getByText(/Gold investment is permissible/)).toBeInTheDocument();
+        expect(screen.getByText('user@example.com')).toBeInTheDocument();
       });
 
       const refinementButton = screen.getByRole('button', { name: /Needs Refinement/i });
@@ -386,7 +392,7 @@ describe('AdminPage', () => {
       await userEvent.click(auditTab);
 
       await waitFor(() => {
-        expect(screen.getByText(/Gold investment is permissible/)).toBeInTheDocument();
+        expect(screen.getByText('user@example.com')).toBeInTheDocument();
       });
 
       const filterSelect = screen.getByRole('combobox');
@@ -450,7 +456,7 @@ describe('AdminPage', () => {
       await userEvent.click(auditTab);
 
       await waitFor(() => {
-        expect(screen.getByText('AI Response Audit')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: /AI Response Audit/i })).toBeInTheDocument();
       });
     });
   });
