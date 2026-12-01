@@ -193,3 +193,72 @@ export interface ValidationError {
   input?: unknown;
   ctx?: Record<string, unknown>;
 }
+
+
+export type MessageSender = "USER" | "ASSISTANT";
+
+export interface CitedSource {
+  chunk_id: string;
+  source_title: string;
+  standard_reference: string;
+  section: string;
+  snippet: string;
+  similarity: string;
+  review_status: string;
+  shariah_certified: boolean;
+}
+
+export interface MessageResponse {
+  message_id: string;
+  sender: MessageSender;
+  content: string;
+  cited_sources: CitedSource[];
+  guard_flags: string[];
+  llm_model: string | null;
+  latency_ms: number | null;
+  created_at: string;
+}
+
+export interface SessionResponse {
+  session_id: string;
+  title: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SessionListResponse {
+  items: SessionResponse[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface MessageListResponse {
+  session_id: string;
+  items: MessageResponse[];
+  total: number;
+}
+
+export interface SessionCreateRequest {
+  title?: string | null;
+}
+
+export interface ChatMessageRequest {
+  session_id: string;
+  query: string;
+  asset_filter?: AssetClass | null;
+}
+
+export interface ChatMessageResponse {
+  message_id: string;
+  session_id: string;
+  response: string;
+  cited_sources: CitedSource[];
+  guard_flags: string[];
+  llm_model: string | null;
+  latency_ms: number;
+  grounded: boolean;
+  refused: boolean;
+  degraded: boolean;
+  disclaimer: string;
+}

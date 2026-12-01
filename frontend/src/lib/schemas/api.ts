@@ -213,3 +213,88 @@ export const PortfolioSummaryResponseSchema = z.object({
 });
 
 export const EmptyResponseSchema = z.void().or(z.undefined()).or(z.null());
+
+export const HistoryRangeSchema = z.enum(["1M", "3M", "6M", "1Y", "ALL"]);
+
+export const GoldHistoryPointSchema = z.object({
+  date: z.string(),
+  pkr_per_tola: z.string(),
+  pkr_per_10g: z.string(),
+});
+
+export const GoldHistoryResponseSchema = z.object({
+  range: HistoryRangeSchema,
+  start_date: z.string().nullable(),
+  end_date: z.string().nullable(),
+  count: z.number().int(),
+  points: z.array(GoldHistoryPointSchema),
+  disclaimer: z.string().optional(),
+});
+
+export const MessageSenderSchema = z.enum(["USER", "ASSISTANT"]);
+
+export const CitedSourceSchema = z.object({
+  chunk_id: z.string(),
+  source_title: z.string(),
+  standard_reference: z.string(),
+  section: z.string(),
+  snippet: z.string(),
+  similarity: z.string(),
+  review_status: z.string(),
+  shariah_certified: z.boolean(),
+});
+
+export const MessageResponseSchema = z.object({
+  message_id: z.string().uuid(),
+  sender: MessageSenderSchema,
+  content: z.string(),
+  cited_sources: z.array(CitedSourceSchema),
+  guard_flags: z.array(z.string()),
+  llm_model: z.string().nullable(),
+  latency_ms: z.number().int().nullable(),
+  created_at: z.string(),
+});
+
+export const SessionResponseSchema = z.object({
+  session_id: z.string().uuid(),
+  title: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+export const SessionListResponseSchema = z.object({
+  items: z.array(SessionResponseSchema),
+  total: z.number().int(),
+  limit: z.number().int(),
+  offset: z.number().int(),
+});
+
+export const MessageListResponseSchema = z.object({
+  session_id: z.string().uuid(),
+  items: z.array(MessageResponseSchema),
+  total: z.number().int(),
+});
+
+export const SessionCreateRequestSchema = z.object({
+  title: z.string().max(120).nullable().optional(),
+});
+
+export const ChatMessageRequestSchema = z.object({
+  session_id: z.string().uuid(),
+  query: z.string().trim().min(1, "Question cannot be empty"),
+  asset_filter: AssetClassSchema.nullable().optional(),
+});
+
+export const ChatMessageResponseSchema = z.object({
+  message_id: z.string().uuid(),
+  session_id: z.string().uuid(),
+  response: z.string(),
+  cited_sources: z.array(CitedSourceSchema),
+  guard_flags: z.array(z.string()),
+  llm_model: z.string().nullable(),
+  latency_ms: z.number().int(),
+  grounded: z.boolean(),
+  refused: z.boolean(),
+  degraded: z.boolean(),
+  disclaimer: z.string(),
+});

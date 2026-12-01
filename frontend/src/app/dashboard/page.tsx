@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { RouteGuard } from "@/components/auth";
 import {
   AddHoldingModal,
   GoldMarketCard,
+  GoldHistoryChart,
   HoldingsTable,
   PortfolioOverviewCards,
   ProfileSummaryBanner,
@@ -114,8 +116,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     void Promise.all([loadProfile(), loadGold(), loadPortfolio()]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [loadProfile, loadGold, loadPortfolio]);
 
   const handleAddHolding = async (
     payload: HoldingCreateRequest
@@ -153,6 +154,12 @@ export default function DashboardPage() {
               </p>
             </div>
             <div className="flex items-center gap-4">
+              <Link
+                href="/chat"
+                className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+              >
+                Ask Shariah Advisor
+              </Link>
               <span className="text-sm text-gray-600">{user?.email ?? "User"}</span>
               <button
                 onClick={handleSignOut}
@@ -205,6 +212,8 @@ export default function DashboardPage() {
             errorMessage={goldError}
             onRetry={loadGold}
           />
+
+          <GoldHistoryChart />
 
           <PortfolioOverviewCards
             portfolio={portfolio}
