@@ -17,6 +17,8 @@ const mockSignOut = jest.fn();
 
 jest.mock("next/navigation", () => ({
   useRouter: jest.fn(),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => '/',
 }));
 
 jest.mock("@/contexts/AuthContext", () => ({

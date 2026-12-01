@@ -5,9 +5,12 @@ import { saveProfile } from '@/lib/api/profile';
 const mockReplace = jest.fn();
 const mockRefreshUser = jest.fn();
 const mockSignOut = jest.fn();
+const mockSearchParams = new URLSearchParams();
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ replace: mockReplace }),
+  useSearchParams: () => mockSearchParams,
+  usePathname: () => '/onboarding',
 }));
 
 jest.mock('@/contexts/AuthContext', () => ({
@@ -27,11 +30,13 @@ jest.mock('@/contexts/AuthContext', () => ({
 
 jest.mock('@/lib/api/profile', () => ({
   saveProfile: jest.fn(),
+  getProfile: jest.fn(),
 }));
 
 describe('OnboardingPage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockSearchParams.delete('mode');
   });
 
   it('validates step 1 fields before advancing to step 2', () => {
@@ -58,20 +63,17 @@ describe('OnboardingPage', () => {
 
     render(<OnboardingPage />);
 
-    // Step 1
     fireEvent.change(screen.getByLabelText(/Monthly Income/i), { target: { value: '250000' } });
     fireEvent.change(screen.getByLabelText(/Monthly Expenses/i), { target: { value: '140000' } });
     fireEvent.change(screen.getByLabelText(/Existing Liquid Savings/i), { target: { value: '500000' } });
     fireEvent.change(screen.getByLabelText(/Financial Dependents/i), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: /Continue to Risk & Horizon/i }));
 
-    // Step 2
     expect(screen.getByText(/2\. Risk Tolerance/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: /Growth/i }));
     fireEvent.click(screen.getByRole('radio', { name: /Long Term/i }));
     fireEvent.click(screen.getByRole('button', { name: /Review Summary/i }));
 
-    // Step 3
     expect(screen.getByText(/3\. Review & Confirm Profile/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Complete Setup/i }));
 

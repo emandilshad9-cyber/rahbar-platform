@@ -11,8 +11,10 @@ import type {
   AuditMessagesListResponse,
 } from '@/types/api';
 
-jest.mock('next/navigation', () => ({
+jest.mock("next/navigation", () => ({
   useRouter: jest.fn(),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => '/',
 }));
 
 jest.mock('@/contexts/AuthContext', () => ({

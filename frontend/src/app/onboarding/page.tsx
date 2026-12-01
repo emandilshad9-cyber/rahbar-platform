@@ -1,13 +1,17 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+export const dynamic = 'force-dynamic';
+
+
+import { useState, useEffect, useCallback } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { RouteGuard } from '@/components/auth';
-import { saveProfile } from '@/lib/api/profile';
+import { getProfile, saveProfile } from '@/lib/api/profile';
 import { ApiError } from '@/lib/api-client';
 import { FinancialProfileUpsertSchema } from '@/lib/schemas/api';
-import type { Horizon, RiskTolerance } from '@/types/api';
+import type { Horizon, RiskTolerance, ProfileResponse } from '@/types/api';
 
 const RISK_OPTIONS: { value: RiskTolerance; title: string; desc: string }[] = [
   {
@@ -53,7 +57,9 @@ function formatPkr(value: string): string {
 
 export default function OnboardingPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user, signOut, refreshUser } = useAuth();
+  const isEditMode = searchParams.get('mode') === 'edit';
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [monthlyIncome, setMonthlyIncome] = useState('');
@@ -66,6 +72,28 @@ export default function OnboardingPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [loading, setLoading] = useState(isEditMode);
+
+  const loadExistingProfile = useCallback(async () => {
+    if (!isEditMode) return;
+    setLoading(true);
+    try {
+      const profile: ProfileResponse = await getProfile();
+      setMonthlyIncome(profile.monthly_income);
+      setMonthlyExpenses(profile.monthly_expenses);
+      setDependents(String(profile.dependents));
+      setExistingSavings(profile.existing_savings);
+      setRiskTolerance(profile.risk_tolerance);
+      setHorizon(profile.horizon);
+    } catch {
+    } finally {
+      setLoading(false);
+    }
+  }, [isEditMode]);
+
+  useEffect(() => {
+    void loadExistingProfile();
+  }, [loadExistingProfile]);
 
   const validateStepOne = (): boolean => {
     const parsed = FinancialProfileUpsertSchema.safeParse({
@@ -134,7 +162,15 @@ export default function OnboardingPage() {
     }
   };
 
-
+  if (loading) {
+    return (
+      <RouteGuard requireAuth>
+        <main className="flex min-h-screen items-center justify-center bg-gray-50">
+          <div className="text-lg">Loading profile...</div>
+        </main>
+      </RouteGuard>
+    );
+  }
 
   return (
     <RouteGuard requireAuth>
@@ -143,39 +179,50 @@ export default function OnboardingPage() {
           <div className="mb-6 flex items-start justify-between gap-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
-                Step {step} of 3
+                {isEditMode ? 'Edit Profile' : `Step ${step} of 3`}
               </p>
               <h1 className="mt-1 text-2xl font-bold text-gray-900">
-                Complete Your Financial Profile
+                {isEditMode ? 'Update Your Financial Profile' : 'Complete Your Financial Profile'}
               </h1>
               <p className="mt-1 text-sm text-gray-600">
                 {user?.email ? `Signed in as ${user.email}` : 'Personalize your Shariah-compliant investment guidance.'}
               </p>
             </div>
-            <button
-              onClick={() => signOut()}
-              className="text-sm text-gray-500 hover:text-gray-800 hover:underline"
-              type="button"
-            >
-              Sign out
-            </button>
+            {isEditMode ? (
+              <Link
+                href="/dashboard"
+                className="text-sm text-gray-500 hover:text-gray-800 hover:underline"
+              >
+                Cancel
+              </Link>
+            ) : (
+              <button
+                onClick={() => signOut()}
+                className="text-sm text-gray-500 hover:text-gray-800 hover:underline"
+                type="button"
+              >
+                Sign out
+              </button>
+            )}
           </div>
 
-          <div className="mb-8 grid grid-cols-3 gap-2" aria-label="Onboarding progress">
-            {[1, 2, 3].map((idx) => (
-              <div
-                key={idx}
-                className={`h-2 rounded-full transition-colors ${
-                  idx <= step ? 'bg-emerald-600' : 'bg-gray-200'
-                }`}
-              />
-            ))}
-          </div>
+          {!isEditMode && (
+            <div className="mb-8 grid grid-cols-3 gap-2" aria-label="Onboarding progress">
+              {[1, 2, 3].map((idx) => (
+                <div
+                  key={idx}
+                  className={`h-2 rounded-full transition-colors ${
+                    idx <= step ? 'bg-emerald-600' : 'bg-gray-200'
+                  }`}
+                />
+              ))}
+            </div>
+          )}
 
           {step === 1 && (
             <div className="space-y-5">
               <h2 className="text-lg font-semibold text-gray-900">
-                1. Monthly Cash Flow &amp; Savings
+                {isEditMode ? 'Monthly Cash Flow & Savings' : '1. Monthly Cash Flow & Savings'}
               </h2>
 
               <div>
@@ -256,8 +303,6 @@ export default function OnboardingPage() {
                 </div>
               </div>
 
-
-
               <div className="flex justify-end pt-2">
                 <button
                   type="button"
@@ -273,7 +318,9 @@ export default function OnboardingPage() {
           {step === 2 && (
             <div className="space-y-6">
               <div>
-                <h2 className="text-lg font-semibold text-gray-900">2. Risk Tolerance</h2>
+                <h2 className="text-lg font-semibold text-gray-900">
+                  {isEditMode ? 'Risk Tolerance' : '2. Risk Tolerance'}
+                </h2>
                 <div className="mt-3 space-y-2.5">
                   {RISK_OPTIONS.map((opt) => (
                     <label
@@ -352,7 +399,7 @@ export default function OnboardingPage() {
           {step === 3 && (
             <div className="space-y-6">
               <h2 className="text-lg font-semibold text-gray-900">
-                3. Review &amp; Confirm Profile
+                {isEditMode ? 'Review & Confirm Changes' : '3. Review & Confirm Profile'}
               </h2>
 
               <dl className="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-gray-50 px-4">
@@ -403,7 +450,7 @@ export default function OnboardingPage() {
                   disabled={submitting}
                   className="rounded-lg bg-emerald-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                 >
-                  {submitting ? 'Saving Profile...' : 'Complete Setup'}
+                  {submitting ? 'Saving...' : isEditMode ? 'Save Changes' : 'Complete Setup'}
                 </button>
               </div>
             </div>
@@ -413,4 +460,3 @@ export default function OnboardingPage() {
     </RouteGuard>
   );
 }
-

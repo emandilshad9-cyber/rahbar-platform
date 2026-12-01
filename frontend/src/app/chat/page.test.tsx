@@ -10,6 +10,8 @@ jest.mock("next/navigation", () => ({
     replace: mockReplace,
     push: jest.fn(),
   }),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => '/',
 }));
 
 const mockSignOut = jest.fn();

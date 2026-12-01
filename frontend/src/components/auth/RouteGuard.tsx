@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 
 interface RouteGuardProps {
@@ -21,6 +21,8 @@ export function RouteGuard({
 }: RouteGuardProps) {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
 
   useEffect(() => {
     if (loading) return;
@@ -41,12 +43,12 @@ export function RouteGuard({
     }
 
     if (user?.hasProfile) {
-      const path = window.location.pathname;
-      if (path === '/onboarding') {
+      const isEditMode = searchParams.get('mode') === 'edit';
+      if (pathname === '/onboarding' && !isEditMode) {
         router.replace('/dashboard');
       }
     }
-  }, [user, loading, requireAuth, requireProfile, requireAdmin, redirectTo, router]);
+  }, [user, loading, requireAuth, requireProfile, requireAdmin, redirectTo, router, searchParams, pathname]);
 
   if (loading) {
     return (
