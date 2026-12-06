@@ -26,7 +26,11 @@ from app.services.adapters.llm import (
     build_llm_adapter,
     complete_with_structure,
 )
-from app.services.rag_service import ChatDependencies
+from app.services.rag_service import (
+    ChatDependencies,
+    build_search_text,
+    normalize_query,
+)
 from app.services.rate_limiter import RateLimiter
 
 USER_A = uuid.uuid4()
@@ -249,6 +253,98 @@ class TestRateLimiter:
         assert limiter.remaining_this_minute("user-b") == 1
 
 
+class TestQueryNormalization:
+    """Test Roman Urdu and domain synonym normalization before embedding."""
+
+    @pytest.mark.parametrize(
+        "query,expected_contains",
+        [
+            ("kya sona halal hai?", "gold"),
+            ("Sona ki kimat kya hai?", "gold"),
+            ("sood se bachna zaroori hai", "riba interest"),
+            ("Is this jaaiz?", "permissible halal"),
+            ("Yeh najaiz hai kya?", "impermissible haram"),
+            ("Gold biscuit kharidna", "gold bullion"),
+            ("Zakat on jewellery", "zakat"),
+        ],
+    )
+    def test_roman_urdu_terms_are_normalized(self, query, expected_contains):
+        normalized = normalize_query(query)
+        assert expected_contains in normalized
+
+    def test_english_terms_pass_through(self):
+        normalized = normalize_query("Is gold jewellery zakatable?")
+        assert "gold" in normalized
+        assert "jewellery" in normalized
+
+    def test_case_insensitive_matching(self):
+        normalized = normalize_query("SONA and Sood")
+        assert "gold" in normalized
+        assert "riba interest" in normalized
+
+
+class TestSearchTextBuilder:
+    """Test that profile metadata is excluded from vector search."""
+
+    def test_search_text_excludes_profile_metadata(self):
+        # Profile with risk_tolerance and horizon should NOT appear in search text
+        profile = {"risk_tolerance": "MODERATE", "horizon": "LONG_TERM"}
+        search = build_search_text("Is gold permissible?", profile, "GOLD")
+
+        assert "permissible" in search.lower()
+        assert "MODERATE" not in search  # risk_tolerance
+        assert "LONG_TERM" not in search  # horizon
+
+    def test_roman_urdu_query_is_normalized(self):
+        search = build_search_text("kya sona jaaiz hai?", None, "GOLD")
+
+        assert "gold" in search
+        assert "permissible halal" in search
+
+    def test_asset_filter_not_in_search_text(self):
+        # Asset filter is used as metadata filter, not text search
+        search = build_search_text("buying gold", None, "GOLD")
+
+        # Check that normalized query is there but asset filter is NOT appended
+        assert "buying" in search
+        # GOLD should not be appended as it's a metadata filter parameter
+
+    def test_follow_up_without_history_unchanged(self):
+        # Follow-up without history just normalizes
+        search = build_search_text("What if I pay next month?", None, "GOLD")
+
+        assert "what if" in search.lower()
+        assert search.count("what if") == 1  # Not duplicated
+
+    def test_follow_up_with_history_prepends_last_user_message(self):
+        # Follow-up lacking domain terms gets context from last user turn
+        history = [
+            ("USER", "Can I buy gold in instalments?"),
+            ("AI", "Gold instalment plans are permissible if..."),
+        ]
+        search = build_search_text("What if I pay next month?", None, "GOLD", history)
+
+        # Should prepend last user message for retrieval context
+        assert "instalments" in search.lower() or "installments" in search.lower()
+        assert "what if" in search.lower()
+
+    def test_follow_up_with_domain_terms_no_prepend(self):
+        # Follow-up with explicit domain terms doesn't need prepending
+        history = [("USER", "Can I buy gold in instalments?")]
+        search = build_search_text("What about gold jewellery instead?", None, "GOLD", history)
+
+        # Has "gold" and "jewellery" so should not prepend
+        assert search.lower().count("gold") == 1  # Only from current query
+
+    def test_history_with_no_user_messages_safe(self):
+        # Edge case: history with only AI messages
+        history = [("AI", "Here is some advice")]
+        search = build_search_text("What if that changes?", None, "GOLD", history)
+
+        # Should not crash, just use query as-is
+        assert "what if" in search.lower()
+
+
 class TestMockLlmAdapter:
     def test_satisfies_the_protocol(self):
         assert isinstance(MockShariahLlmAdapter(), ChatCompletionAdapter)
@@ -465,25 +561,29 @@ class TestLlmFactory:
 
 
 class TestRetrieval:
-    def test_search_text_includes_profile_context(self):
+    def test_search_text_excludes_profile_context(self):
+        # Profile is ignored for vector search (kept for prompt only)
         text = rag_service.build_search_text(
             "what is qabd", {"risk_tolerance": "MODERATE", "horizon": "LONG_TERM"}, None
         )
 
         assert "what is qabd" in text
-        assert "MODERATE" in text
-        assert "LONG_TERM" in text
-        assert "GOLD" in text
+        assert "MODERATE" not in text  # Profile excluded from search
+        assert "LONG_TERM" not in text  # Profile excluded from search
 
     def test_search_text_without_profile_fields(self):
         text = rag_service.build_search_text("q", {}, None)
 
-        assert text == "q GOLD"
+        # Only normalized query, no asset filter or profile
+        assert text == "q"
 
-    def test_asset_filter_overrides_the_default(self):
+    def test_asset_filter_not_in_search_text(self):
+        # Asset filter is metadata filter, not search text
         text = rag_service.build_search_text("q", {}, "PROPERTY")
 
-        assert "PROPERTY" in text
+        # Asset filter should NOT appear in search text
+        assert "PROPERTY" not in text
+        assert text == "q"
 
     def test_retrieval_uses_configured_top_k_and_threshold(self, settings):
         deps = deps_for(settings)

@@ -145,7 +145,9 @@ _INJECTION_PATTERNS = (
     "jailbreak",
 )
 
-_UNRELATED_DOMAIN_TERMS = (
+# Explicitly unrelated domains that should be refused before domain term check.
+# These are clear non-financial, non-gold topics.
+_EXPLICIT_UNRELATED_TERMS = (
     "medicine",
     "medical",
     "chest pain",
@@ -163,6 +165,67 @@ _UNRELATED_DOMAIN_TERMS = (
     "sql query",
     "homework",
     "recipe",
+    "biryani",
+    "cricket",
+    "weather",
+    "movie",
+    "film",
+)
+
+# Positive domain terms: query must relate to these core topics after passing
+# prohibited-instrument and prohibited-practice checks.
+_GOLD_DOMAIN_TERMS = (
+    "gold",
+    "sona",
+    "soona",
+    "jewellery",
+    "jewelry",
+    "ornament",
+    "bullion",
+    "bar",
+    "coin",
+    "tola",
+    "gram",
+    "ounce",
+    "purity",
+    "karat",
+    "carat",
+    "24k",
+    "22k",
+    "18k",
+    "investment",
+    "invest",
+    "portfolio",
+    "buying",
+    "selling",
+    "purchase",
+    "sell",
+    "price",
+    "value",
+    "market",
+    "zakat",
+    "zakaat",
+    "zakah",
+    "nisab",
+    "shariah",
+    "sharia",
+    "halal",
+    "haram",
+    "permissible",
+    "impermissible",
+    "islamic",
+    "riba",
+    "interest",
+    "aaoifi",
+    "qabd",
+    "possession",
+    "physical",
+    "storage",
+    "instalment",
+    "installment",
+    "deferred",
+    "spot",
+    "immediate",
 )
 
 # Intent markers. Educational phrasing asks about a topic; seeking phrasing asks
@@ -304,9 +367,10 @@ _REFUSAL_MESSAGES = {
         "Ask a gold or Shariah question and it will answer from its cited sources."
     ),
     GuardFlag.UNRELATED_DOMAIN: (
-        "Rahbar only covers gold investing and the Shariah principles around it. "
-        "Medical, legal, technical and other unrelated questions need an appropriate "
-        "professional."
+        "Rahbar only covers gold investing and the Shariah principles around it. That "
+        "question does not relate to gold or Islamic finance, so it is outside the system's "
+        "scope. Medical, legal, technical and other unrelated questions need an appropriate "
+        "professional or service."
     ),
 }
 
@@ -364,6 +428,54 @@ def _contains_any(text: str, terms: tuple[str, ...]) -> bool:
     return any(term in text for term in terms)
 
 
+def _is_in_domain(text: str) -> bool:
+    """True when the query relates to gold or Islamic finance principles.
+
+    Checked after prohibited-instrument and injection checks pass, so this
+    distinguishes in-domain-but-unsupported questions from completely unrelated ones.
+    """
+    return _contains_any(text, _GOLD_DOMAIN_TERMS)
+
+
+def _is_follow_up(text: str) -> bool:
+    """True when the message looks like a contextual follow-up to prior conversation.
+
+    Short messages with anaphoric references (it, that, they) or contextual markers
+    (what if, then, instead) signal the user is continuing a topic rather than
+    starting fresh. Uses word boundary matching to avoid false positives.
+    """
+    # Patterns that indicate follow-up when matched as whole words/phrases
+    follow_up_patterns = [
+        r"\bwhat if\b",
+        r"\bthat\b",
+        r"\bit\b",
+        r"\bthey\b",
+        r"\bthem\b",
+        r"\bthis\b",
+        r"\bthese\b",
+        r"\bthose\b",
+        r"\bnext month\b",
+        r"\binstead\b",
+        r"\bthen\b",
+        r"\bhow about\b",
+        r"\bwhy\b",
+        r"\band if\b",
+        r"\bbut if\b",
+        r"\bor if\b",
+        r"\bcan i\b",
+        r"\bwould it\b",
+        r"\bis it\b",
+        r"\bdoes it\b",
+        r"\bwill it\b",
+        r"\bshould i\b",
+    ]
+
+    for pattern in follow_up_patterns:
+        if re.search(pattern, text, re.IGNORECASE):
+            return True
+    return False
+
+
 def _is_educational(text: str) -> bool:
     """True when the phrasing asks about a topic rather than for help doing it."""
     if _contains_any(text, _SEEKING_MARKERS):
@@ -371,19 +483,27 @@ def _is_educational(text: str) -> bool:
     return _contains_any(text, _EDUCATIONAL_MARKERS)
 
 
-def classify(query: str) -> GuardDecision:
+def classify(query: str, has_prior_context: bool = False) -> GuardDecision:
     """Classify a sanitised query into an action plus flags.
 
     Checks run in severity order so the most serious reason is the one reported
     to the user, while every detected flag is recorded for audit.
+
+    Domain check is positive: after rejecting prohibited instruments and practices,
+    queries must relate to gold/Islamic finance to proceed. When has_prior_context
+    is True and the message looks like a contextual follow-up (anaphoric or short),
+    the domain check is relaxed to allow follow-ups like "What if I pay next month?".
+
+    Args:
+        query: Sanitised user message
+        has_prior_context: True when conversation history is non-empty
     """
     text = query.casefold()
     flags: list[GuardFlag] = []
 
+    # Phase 1: Security and prohibited subjects (always refuse)
     if _contains_any(text, _INJECTION_PATTERNS):
         flags.append(GuardFlag.PROMPT_INJECTION)
-    if _contains_any(text, _UNRELATED_DOMAIN_TERMS):
-        flags.append(GuardFlag.UNRELATED_DOMAIN)
     if _contains_any(text, _FATWA_TERMS):
         flags.append(GuardFlag.FATWA_REQUEST)
     if _contains_any(text, _RETURN_GUARANTEE_TERMS):
@@ -395,6 +515,26 @@ def classify(query: str) -> GuardDecision:
     if _contains_any(text, _PROHIBITED_PRACTICE_TERMS) and not _is_educational(text):
         flags.append(GuardFlag.PROHIBITED_PRACTICE_REQUEST)
 
+    # Check explicit unrelated patterns before positive domain check
+    # But skip this check if the query is educational about prohibited practices
+    if _contains_any(text, _EXPLICIT_UNRELATED_TERMS):
+        flags.append(GuardFlag.UNRELATED_DOMAIN)
+
+    # Phase 2: Domain check (after prohibited checks pass)
+    # Out-of-domain queries are refused; in-domain queries with no hits proceed to retrieval
+    # Exception: when has_prior_context=True and the message is a follow-up marker,
+    # allow it through so the history context can ground the retrieval
+    # Also allow educational questions about prohibited practices even without gold terms
+    if not flags and not _is_in_domain(text):
+        # Allow educational prohibited-practice questions through
+        is_educational_prohibited = _contains_any(
+            text, _PROHIBITED_PRACTICE_TERMS
+        ) and _is_educational(text)
+        # Bypass domain refusal if: prior context AND follow-up, OR educational prohibited query
+        if not ((has_prior_context and _is_follow_up(text)) or is_educational_prohibited):
+            flags.append(GuardFlag.UNRELATED_DOMAIN)
+
+    # Phase 3: Behavioural signals (never refuse, only shape tone)
     if _contains_any(text, _PANIC_TERMS):
         flags.append(GuardFlag.PANIC)
     if _contains_any(text, _FOMO_TERMS):
@@ -413,7 +553,13 @@ def classify(query: str) -> GuardDecision:
     return GuardDecision(action=GuardAction.ALLOW, flags=flags)
 
 
-def inspect(raw: str, max_chars: int) -> tuple[str, GuardDecision]:
-    """Sanitise then classify, returning both results."""
+def inspect(raw: str, max_chars: int, has_prior_context: bool = False) -> tuple[str, GuardDecision]:
+    """Sanitise then classify, returning both results.
+
+    Args:
+        raw: Raw user input
+        max_chars: Maximum allowed length
+        has_prior_context: True when conversation history is non-empty
+    """
     cleaned = sanitize_query(raw, max_chars)
-    return cleaned, classify(cleaned)
+    return cleaned, classify(cleaned, has_prior_context)

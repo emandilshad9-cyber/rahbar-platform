@@ -69,17 +69,94 @@ def _require_session(session: Session, session_id: uuid.UUID, user_id: uuid.UUID
         raise AppError(code=ErrorCode.NOT_FOUND, status_code=404)
 
 
-def build_search_text(query: str, profile: dict[str, Any], asset_filter: str | None) -> str:
-    """Enrich the query with profile context to steer retrieval."""
-    parts = [query]
-    risk = profile.get("risk_tolerance")
-    horizon = profile.get("horizon")
-    if risk:
-        parts.append(str(risk))
-    if horizon:
-        parts.append(str(horizon))
-    parts.append(asset_filter or AssetClass.GOLD.value)
-    return " ".join(parts)
+def normalize_query(query: str) -> str:
+    """Apply light normalization for Roman Urdu and domain synonyms before embedding.
+
+    Converts common Roman Urdu/Urdu terms to their English equivalents and applies
+    domain synonyms to improve retrieval without bloating the query.
+    """
+    text = query.lower()
+
+    # Roman Urdu / Urdu transliteration to English
+    # Order matters: longer terms first to avoid partial matches
+    normalizations = [
+        ("najaiz", "impermissible haram"),
+        ("na jaiz", "impermissible haram"),
+        ("jaaiz", "permissible halal"),
+        ("jaiz", "permissible halal"),
+        ("soona", "gold"),
+        ("sona", "gold"),
+        ("sood", "riba interest"),
+        ("soود", "riba interest"),
+        ("halaal", "halal"),
+        ("haraam", "haram"),
+        ("biscuits", "gold bullion"),
+        ("biscuit", "gold bullion"),
+        ("zakaat", "zakat"),
+        ("zakah", "zakat"),
+    ]
+
+    for urdu_term, english_term in normalizations:
+        if urdu_term in text:
+            text = text.replace(urdu_term, english_term)
+
+    return text
+
+
+def build_search_text(
+    query: str,
+    profile: dict[str, Any] | None = None,
+    asset_filter: str | None = None,
+    history: list[tuple[str, str]] | None = None,
+) -> str:
+    """Normalize query for embedding without appending profile metadata.
+
+    Profile context (risk_tolerance, horizon) belongs in the prompt for the LLM,
+    not in the vector search text where it pollutes semantic similarity.
+
+    When history is non-empty and the current query lacks explicit domain terms
+    (follow-up phrasing like "What if I pay next month?"), prepend the last user
+    message to provide retrieval context.
+
+    Args:
+        query: Current user message
+        profile: User profile (ignored, kept for backward compatibility)
+        asset_filter: Asset class filter (used as metadata filter, not search text)
+        history: Conversation history as (sender, content) tuples
+    """
+    normalized = normalize_query(query)
+
+    # For follow-ups lacking explicit domain terms, prepend last user turn for context
+    if history:
+        # Check if normalized query has domain terms
+        query_lower = normalized.lower()
+        has_domain_terms = any(
+            term in query_lower
+            for term in (
+                "gold",
+                "jewellery",
+                "bullion",
+                "zakat",
+                "shariah",
+                "halal",
+                "haram",
+                "permissible",
+                "riba",
+                "interest",
+                "qabd",
+                "instalment",
+            )
+        )
+
+        if not has_domain_terms:
+            # Find last user message
+            user_messages = [content for sender, content in history if sender == "USER"]
+            if user_messages:
+                last_user_msg = user_messages[-1]
+                # Prepend to give retrieval context
+                normalized = f"{last_user_msg} {normalized}"
+
+    return normalized
 
 
 def retrieve_sources(
@@ -216,7 +293,13 @@ def answer(
     profile = _require_profile(session, user_id)
     deps.limiter.check(str(user_id))
 
-    query, decision = guard_service.inspect(raw_query, deps.settings.CHAT_MAX_QUERY_CHARS)
+    # Load history early so guard and retrieval can use it for follow-up handling
+    history = _history(session, session_id)
+    has_prior_context = bool(history)
+
+    query, decision = guard_service.inspect(
+        raw_query, deps.settings.CHAT_MAX_QUERY_CHARS, has_prior_context
+    )
     flags = [flag.value for flag in decision.flags]
 
     chat_message_repository.add(
@@ -238,7 +321,7 @@ def answer(
             degraded=False,
         )
 
-    search_text = build_search_text(query, profile, asset_filter)
+    search_text = build_search_text(query, profile, asset_filter, history)
     sources = retrieve_sources(deps, search_text, asset_filter)
 
     if not sources:
@@ -262,7 +345,7 @@ def answer(
         profile=profile,
         gold=_gold_context(deps, session),
         portfolio=_portfolio_context(deps, session, user_id),
-        history=_history(session, session_id),
+        history=history,
         behavioural_flags=[flag.value for flag in decision.behavioural_flags],
     )
     prompt = prompt_builder.build_prompt(context)
