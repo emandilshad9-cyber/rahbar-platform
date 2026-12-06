@@ -212,19 +212,25 @@ def build_fallback_response(
 
 
 def build_no_grounding_response() -> str:
-    """Deterministic answer when nothing passes the relevance threshold."""
+    """Deterministic answer when nothing passes the relevance threshold.
+
+    This is for in-domain questions that the corpus does not yet cover, distinct
+    from out-of-domain refusals handled by the guard.
+    """
     return (
         f"{SECTION_EXECUTIVE}\n"
-        "I do not have a verified source for this, so I will not answer it. Rahbar only "
-        "speaks from its cited Shariah corpus on gold.\n\n"
+        "I do not have a verified source for this specific ruling or question, so I will "
+        "not answer it. Rahbar only speaks from its cited Shariah corpus on gold, and the "
+        "current corpus does not cover this topic yet.\n\n"
         f"{SECTION_PROFILE_FIT}\n"
         "No profile-based guidance is given, because there is no grounded basis for a "
-        "recommendation on this question.\n\n"
+        "recommendation on this question in the verified corpus.\n\n"
         f"{SECTION_MARKET}\n"
         "No market interpretation is offered for an unsupported question.\n\n"
         f"{SECTION_SHARIAH}\n"
         "No ruling or Shariah basis is stated, because no corpus passage passed the "
-        "relevance threshold.\n\n"
+        "relevance threshold. This may mean the question is valid but not yet covered by "
+        "the curated sources. For specific rulings, consult a qualified scholar.\n\n"
         f"{EDUCATIONAL_DISCLAIMER}"
     )
 
