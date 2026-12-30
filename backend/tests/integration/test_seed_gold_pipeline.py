@@ -347,7 +347,7 @@ class TestChangeWindowsAreComputable:
     @pytest.mark.db
     def test_window_from_dates_match_the_lookback(self, db_session, seed_rows) -> None:
         apply(db_session, seed_rows)
-        today = market_service.local_today()
+        today = max(row.price_date for row in seed_rows)
         points = [
             market_service.gold_math.PricePoint(
                 price_date=row.price_date, pkr_per_gram=row.pkr_per_gram

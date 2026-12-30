@@ -1,0 +1,6 @@
+{
+  "feeds": [
+    { "name": "Dawn Business", "url": "https://www.dawn.com/feeds/business", "category": "macro_business" },
+    { "name": "Business Recorder", "url": "https://www.brecorder.com/feeds/latest-news", "category": "markets_finance" }
+  ]
+}
