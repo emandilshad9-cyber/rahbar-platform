@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 export const dynamic = 'force-dynamic';
 
@@ -6,10 +6,10 @@ export const dynamic = 'force-dynamic';
 import { useState } from 'react';
 import Link from 'next/link';
 import { RouteGuard } from '@/components/auth';
-import { SystemHealthCard, KnowledgeBaseTable, AuditMessagesTable } from '@/components/admin';
+import { SystemHealthCard, KnowledgeBaseTable, AuditMessagesTable, IngestionManagement } from '@/components/admin';
 import { useAuth } from '@/contexts/AuthContext';
 
-type Tab = 'health' | 'knowledge' | 'audit';
+type Tab = 'health' | 'knowledge' | 'audit' | 'ingestion';
 
 export default function AdminPage() {
   const { user, signOut } = useAuth();
@@ -73,6 +73,17 @@ export default function AdminPage() {
                 Knowledge Base Management
               </button>
               <button
+                onClick={() => setActiveTab('ingestion')}
+                className={`border-b-2 px-4 py-2 text-sm font-medium ${
+                  activeTab === 'ingestion'
+                    ? 'border-blue-600 text-blue-600'
+                    : 'border-transparent text-gray-600 hover:border-gray-300 hover:text-gray-900'
+                }`}
+                type="button"
+              >
+                Document Ingestion
+              </button>
+              <button
                 onClick={() => setActiveTab('audit')}
                 className={`border-b-2 px-4 py-2 text-sm font-medium ${
                   activeTab === 'audit'
@@ -88,6 +99,7 @@ export default function AdminPage() {
 
           {activeTab === 'health' && <SystemHealthCard />}
           {activeTab === 'knowledge' && <KnowledgeBaseTable />}
+          {activeTab === 'ingestion' && <IngestionManagement />}
           {activeTab === 'audit' && <AuditMessagesTable />}
         </div>
       </main>
