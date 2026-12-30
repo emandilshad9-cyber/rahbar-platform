@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import tempfile
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -28,8 +29,6 @@ COLLECTION_NAME = "shariah_corpus"
 JSON_STORE_FILENAME = "shariah_corpus.json"
 STORE_SCHEMA_VERSION = 1
 
-# Vectors are L2-normalised, so cosine distance is required for
-# `similarity = 1 - distance` to hold. Chroma defaults to squared L2.
 DEFAULT_CHROMA_METADATA = {"hnsw:space": "cosine"}
 
 
@@ -123,6 +122,18 @@ class ShariahVectorStore(Protocol):
         """Delete the whole collection."""
         ...
 
+    def deactivate_by_document_id(self, document_id: uuid.UUID) -> int:
+        """Soft-deactivate chunks by setting is_active=False. Returns count."""
+        ...
+
+    def reactivate_by_document_id(self, document_id: uuid.UUID) -> int:
+        """Reactivate chunks by setting is_active=True. Returns count."""
+        ...
+
+    def delete_by_document_id(self, document_id: uuid.UUID) -> int:
+        """Hard-delete chunks by document_id. Returns count deleted."""
+        ...
+
 
 def build_metadata_filter(
     asset_class: str | None, metadata_filter: dict[str, str] | None
@@ -145,7 +156,7 @@ def ensure_model_matches(
     """Refuse to write into a collection built with a different model.
 
     Whitepaper 5.3 requires ingestion to stop rather than silently mix vectors
-    from different models. Passing `allow_reset` clears the collection instead.
+    from different models. Passing allow_reset clears the collection instead.
     """
     info = store.describe()
     if info is None or info.chunk_count == 0:
@@ -175,11 +186,7 @@ def ensure_model_matches(
 
 
 class JsonFileVectorStore:
-    """Persistent collection backed by a single JSON file.
-
-    Writes go through a temporary file and an atomic replace, so a crash cannot
-    leave a half-written collection behind.
-    """
+    """Persistent collection backed by a single JSON file."""
 
     def __init__(self, persist_dir: Path | str) -> None:
         """Place the collection file inside the given directory."""
@@ -187,12 +194,10 @@ class JsonFileVectorStore:
 
     @property
     def backend(self) -> str:
-        """Short identifier of the storage backend."""
         return "json-file"
 
     @property
     def path(self) -> Path:
-        """Location of the collection file."""
         return self._path
 
     def _load(self) -> dict[str, Any]:
@@ -235,7 +240,6 @@ class JsonFileVectorStore:
             raise
 
     def describe(self) -> CollectionInfo | None:
-        """Return collection provenance, or None when nothing is stored."""
         if not self._path.is_file():
             return None
         payload = self._load()
@@ -258,7 +262,6 @@ class JsonFileVectorStore:
         dimension: int,
         corpus_sha256: str | None = None,
     ) -> UpsertResult:
-        """Insert or replace records by chunk id."""
         payload = self._load()
         stored: dict[str, Any] = dict(payload.get("records") or {})
 
@@ -302,7 +305,6 @@ class JsonFileVectorStore:
         asset_class: str | None = None,
         metadata_filter: dict[str, str] | None = None,
     ) -> list[RetrievedChunk]:
-        """Return the closest chunks above a similarity threshold."""
         if top_k <= 0:
             raise ValueError("top_k must be positive")
         if not self._path.is_file():
@@ -313,6 +315,8 @@ class JsonFileVectorStore:
         hits: list[RetrievedChunk] = []
         for chunk_id, record in (payload.get("records") or {}).items():
             metadata = record.get("metadata") or {}
+            if metadata.get("is_active") is False:
+                continue
             if not metadata_matches(metadata, criteria):
                 continue
             similarity = cosine_similarity(embedding, record["embedding"])
@@ -331,21 +335,85 @@ class JsonFileVectorStore:
         return hits[:top_k]
 
     def count(self) -> int:
-        """Number of stored chunks."""
         if not self._path.is_file():
             return 0
         return len(self._load().get("records") or {})
 
     def reset(self) -> None:
-        """Delete the whole collection."""
         self._path.unlink(missing_ok=True)
+
+    def deactivate_by_document_id(self, document_id: uuid.UUID) -> int:
+        if not self._path.is_file():
+            return 0
+
+        payload = self._load()
+        records = payload.get("records") or {}
+        doc_id_str = str(document_id)
+        count = 0
+
+        for _chunk_id, record in records.items():
+            metadata = record.get("metadata") or {}
+            if metadata.get("document_id") == doc_id_str:
+                metadata["is_active"] = False
+                record["metadata"] = metadata
+                count += 1
+
+        if count > 0:
+            payload["updated_at"] = datetime.now(tz=UTC).isoformat()
+            self._save(payload)
+
+        return count
+
+    def reactivate_by_document_id(self, document_id: uuid.UUID) -> int:
+        if not self._path.is_file():
+            return 0
+
+        payload = self._load()
+        records = payload.get("records") or {}
+        doc_id_str = str(document_id)
+        count = 0
+
+        for _chunk_id, record in records.items():
+            metadata = record.get("metadata") or {}
+            if metadata.get("document_id") == doc_id_str:
+                metadata["is_active"] = True
+                record["metadata"] = metadata
+                count += 1
+
+        if count > 0:
+            payload["updated_at"] = datetime.now(tz=UTC).isoformat()
+            self._save(payload)
+
+        return count
+
+    def delete_by_document_id(self, document_id: uuid.UUID) -> int:
+        if not self._path.is_file():
+            return 0
+
+        payload = self._load()
+        records = payload.get("records") or {}
+        doc_id_str = str(document_id)
+
+        to_delete = [
+            chunk_id
+            for chunk_id, record in records.items()
+            if (record.get("metadata") or {}).get("document_id") == doc_id_str
+        ]
+
+        for chunk_id in to_delete:
+            del records[chunk_id]
+
+        if to_delete:
+            payload["updated_at"] = datetime.now(tz=UTC).isoformat()
+            self._save(payload)
+
+        return len(to_delete)
 
 
 class ChromaVectorStore:
     """Collection stored in a persistent ChromaDB client."""
 
     def __init__(self, persist_dir: Path | str) -> None:
-        """Open or create the persistent collection."""
         try:
             import chromadb
         except ImportError as exc:
@@ -358,11 +426,9 @@ class ChromaVectorStore:
 
     @property
     def backend(self) -> str:
-        """Short identifier of the storage backend."""
         return "chromadb"
 
     def describe(self) -> CollectionInfo | None:
-        """Return collection provenance, or None when nothing is stored."""
         metadata = self._collection.metadata or {}
         model = metadata.get("embedding_model")
         if model is None:
@@ -383,7 +449,6 @@ class ChromaVectorStore:
         dimension: int,
         corpus_sha256: str | None = None,
     ) -> UpsertResult:
-        """Insert or replace records by chunk id."""
         if not records:
             return UpsertResult(inserted=0, updated=0)
 
@@ -395,10 +460,6 @@ class ChromaVectorStore:
             metadatas=[record.metadata for record in records],
         )
 
-        # modify() replaces collection metadata, so any existing digest and
-        # hnsw:space must be carried over. Newer ChromaDB raises ValueError
-        # if hnsw:space is passed to modify() even when unchanged, so we
-        # preserve it from the existing metadata but do not explicitly set it.
         existing_metadata = self._collection.metadata or {}
         merged = dict(existing_metadata)
 
@@ -413,7 +474,6 @@ class ChromaVectorStore:
         if corpus_sha256 is not None:
             merged["corpus_sha256"] = corpus_sha256
 
-        # Remove hnsw:space before calling modify() to avoid ChromaDB ValueError
         merged.pop("hnsw:space", None)
         self._collection.modify(metadata=merged)
 
@@ -428,24 +488,34 @@ class ChromaVectorStore:
         asset_class: str | None = None,
         metadata_filter: dict[str, str] | None = None,
     ) -> list[RetrievedChunk]:
-        """Return the closest chunks above a similarity threshold."""
         if top_k <= 0:
             raise ValueError("top_k must be positive")
 
         criteria = build_metadata_filter(asset_class, metadata_filter)
+
         if not criteria:
             where = None
         elif len(criteria) == 1:
             where = dict(criteria)
         else:
-            where = {"$and": [{key: value} for key, value in sorted(criteria.items())]}
+            clauses = [{key: value} for key, value in sorted(criteria.items())]
+            where = {"$and": clauses}
+
+        collection_count = self._collection.count()
+        if collection_count == 0:
+            return []
+
+        fetch_limit = min(collection_count, max(top_k * 3, 50))
 
         result = self._collection.query(
             query_embeddings=[embedding],
-            n_results=top_k,
+            n_results=fetch_limit,
             where=where,
             include=["documents", "metadatas", "distances"],
         )
+
+        if not result["ids"] or not result["ids"][0]:
+            return []
 
         hits: list[RetrievedChunk] = []
         for chunk_id, document, metadata, distance in zip(
@@ -455,6 +525,9 @@ class ChromaVectorStore:
             result["distances"][0],
             strict=True,
         ):
+            is_active = (metadata or {}).get("is_active")
+            if is_active is False:
+                continue
             similarity = 1.0 - float(distance)
             if similarity < min_similarity:
                 continue
@@ -466,18 +539,78 @@ class ChromaVectorStore:
                     similarity=similarity,
                 )
             )
+            if len(hits) >= top_k:
+                break
+
         return hits
 
     def count(self) -> int:
-        """Number of stored chunks."""
         return self._collection.count()
 
     def reset(self) -> None:
-        """Delete the whole collection."""
         self._client.delete_collection(name=COLLECTION_NAME)
         self._collection = self._client.get_or_create_collection(
             name=COLLECTION_NAME, metadata=dict(DEFAULT_CHROMA_METADATA)
         )
+
+    def deactivate_by_document_id(self, document_id: uuid.UUID) -> int:
+        doc_id_str = str(document_id)
+        result = self._collection.get(
+            where={"document_id": doc_id_str},
+            include=["metadatas"],
+        )
+
+        if not result["ids"]:
+            return 0
+
+        updated_metadatas = []
+        for metadata in result["metadatas"]:
+            updated = dict(metadata or {})
+            updated["is_active"] = False
+            updated_metadatas.append(updated)
+
+        self._collection.update(
+            ids=result["ids"],
+            metadatas=updated_metadatas,
+        )
+
+        return len(result["ids"])
+
+    def reactivate_by_document_id(self, document_id: uuid.UUID) -> int:
+        doc_id_str = str(document_id)
+        result = self._collection.get(
+            where={"document_id": doc_id_str},
+            include=["metadatas"],
+        )
+
+        if not result["ids"]:
+            return 0
+
+        updated_metadatas = []
+        for metadata in result["metadatas"]:
+            updated = dict(metadata or {})
+            updated["is_active"] = True
+            updated_metadatas.append(updated)
+
+        self._collection.update(
+            ids=result["ids"],
+            metadatas=updated_metadatas,
+        )
+
+        return len(result["ids"])
+
+    def delete_by_document_id(self, document_id: uuid.UUID) -> int:
+        doc_id_str = str(document_id)
+        result = self._collection.get(
+            where={"document_id": doc_id_str},
+            include=[],
+        )
+
+        if not result["ids"]:
+            return 0
+
+        self._collection.delete(ids=result["ids"])
+        return len(result["ids"])
 
 
 def build_vector_store(persist_dir: Path | str, prefer_chroma: bool = True) -> ShariahVectorStore:

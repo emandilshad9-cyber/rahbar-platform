@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Annotated, Any, Literal  # noqa: ANN401
+from typing import Annotated, Literal
 
 from pydantic import (
     BeforeValidator,
@@ -14,10 +14,9 @@ from pydantic import (
 from pydantic_settings import BaseSettings, NoDecode
 
 
-def parse_cors_origins(v: Any) -> list[str]:  # noqa: ANN401
+def parse_cors_origins(v: str | list[str]) -> list[str]:
     """Parse CORS origins from comma-separated string or JSON list."""
     if isinstance(v, str):
-        # Split by comma, strip whitespace, filter empty
         origins = [origin.strip() for origin in v.split(",") if origin.strip()]
     elif isinstance(v, list):
         origins = [str(origin).strip() for origin in v if str(origin).strip()]
@@ -33,49 +32,66 @@ def parse_cors_origins(v: Any) -> list[str]:  # noqa: ANN401
     return origins
 
 
+def parse_extensions(v: str | list[str]) -> list[str]:
+    """Parse allowed file extensions from comma-separated string or list."""
+    if isinstance(v, str):
+        extensions = [ext.strip().lower() for ext in v.split(",") if ext.strip()]
+    elif isinstance(v, list):
+        extensions = [str(ext).strip().lower() for ext in v if str(ext).strip()]
+    else:
+        raise ValueError("INGESTION_ALLOWED_EXTENSIONS must be comma-separated or list")
+
+    if not extensions:
+        raise ValueError("INGESTION_ALLOWED_EXTENSIONS cannot be empty")
+
+    for ext in extensions:
+        if not ext.startswith("."):
+            raise ValueError(f"Extension must start with '.': {ext}")
+
+    return extensions
+
+
 class Settings(BaseSettings):
     """Application settings with fail-fast validation."""
 
-    # Runtime
     APP_ENV: Literal["development", "test", "production"] = "development"
     LOG_LEVEL: str = "INFO"
     CORS_ORIGINS: Annotated[list[str], BeforeValidator(parse_cors_origins), NoDecode] = [
         "http://localhost:3000"
     ]
 
-    # Database
     DATABASE_URL: str
 
-    # Auth
     FIREBASE_PROJECT_ID: str
     GOOGLE_APPLICATION_CREDENTIALS: str = "./secrets/firebase-service-account.json"
 
-    # LLM
     LLM_PROVIDER: Literal["mock", "gemini"] = "mock"
     LLM_API_KEY: SecretStr = SecretStr("")
     LLM_MODEL: str = ""
     LLM_TIMEOUT_SECONDS: int = 30
 
-    # Embeddings
     EMBEDDING_PROVIDER: Literal["local", "api"] = "local"
     EMBEDDING_MODEL: str = "paraphrase-multilingual-MiniLM-L12-v2"
     CHROMA_PERSIST_DIR: str = "./chroma_data"
 
-    # RAG
     RAG_TOP_K: int = 5
     RAG_MIN_SIMILARITY: float = 0.35
     CHAT_MAX_QUERY_CHARS: int = 1000
 
-    # Market
     GOLD_PROVIDER: Literal["mock", "metals_dev"] = "mock"
     GOLD_API_KEY: SecretStr = SecretStr("")
     FX_PROVIDER: Literal["mock", "er_api"] = "mock"
     FX_API_KEY: SecretStr = SecretStr("")
     GOLD_PRICE_TTL_SECONDS: int = 28800
 
-    # Rate limit
     RATE_LIMIT_CHAT_PER_MINUTE: int = 20
     RATE_LIMIT_CHAT_PER_DAY: int = 200
+
+    INGESTION_MAX_FILE_SIZE_MB: int = 10
+    INGESTION_ALLOWED_EXTENSIONS: Annotated[
+        list[str], BeforeValidator(parse_extensions), NoDecode
+    ] = [".txt", ".md", ".pdf", ".docx", ".csv"]
+    INGESTION_STAGING_DIR: str = "./staging"
 
     model_config = {
         "env_file": ".env",
@@ -165,6 +181,14 @@ class Settings(BaseSettings):
         """Ensure rate limits are at least 1."""
         if v < 1:
             raise ValueError("Rate limit must be at least 1")
+        return v
+
+    @field_validator("INGESTION_MAX_FILE_SIZE_MB")
+    @classmethod
+    def validate_ingestion_max_file_size(cls, v: int) -> int:
+        """Ensure max file size is between 1 and 100 MB."""
+        if not 1 <= v <= 100:
+            raise ValueError("INGESTION_MAX_FILE_SIZE_MB must be between 1 and 100")
         return v
 
     @model_validator(mode="after")

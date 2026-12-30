@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 import uuid
@@ -14,8 +15,9 @@ from app.core.logging import request_id_var
 
 logger = logging.getLogger(__name__)
 
-# Maximum request body size (1 MB)
 MAX_REQUEST_BODY_BYTES = 1_048_576
+
+INGESTION_STAGE_PATH = "/api/v1/admin/ingestion/stage"
 
 
 class RequestIDMiddleware:
@@ -31,25 +33,20 @@ class RequestIDMiddleware:
             await self.app(scope, receive, send)
             return
 
-        # Extract or generate request ID
         headers = dict(scope.get("headers", []))
         request_id_header = headers.get(b"x-request-id", b"").decode("utf-8")
 
-        # Validate if it's a UUID, otherwise generate new one
         try:
             uuid.UUID(request_id_header)
             request_id = request_id_header
         except (ValueError, AttributeError):
             request_id = str(uuid.uuid4())
 
-        # Store in context
         request_id_var.set(request_id)
 
-        # Store in scope for other middleware/handlers
         scope["state"] = scope.get("state", {})
         scope["state"]["request_id"] = request_id
 
-        # Track request timing
         start_time = time.time()
         status_code = 500
 
@@ -60,19 +57,16 @@ class RequestIDMiddleware:
                 status_code = message["status"]
                 headers_list = list(message.get("headers", []))
 
-                # Remove any existing x-request-id headers (case-insensitive)
                 headers_list = [
                     (name, value) for name, value in headers_list if name.lower() != b"x-request-id"
                 ]
 
-                # Add the current request ID
                 headers_list.append((b"x-request-id", request_id.encode("utf-8")))
                 message["headers"] = headers_list
             await send(message)
 
         await self.app(scope, receive, send_with_request_id)
 
-        # Log request
         duration_ms = (time.time() - start_time) * 1000
         logger.info(
             "Request completed",
@@ -104,14 +98,14 @@ class BodySizeLimitMiddleware:
         if content_length:
             try:
                 length = int(content_length.decode("utf-8"))
-                if length > MAX_REQUEST_BODY_BYTES:
-                    # Build error response
+                max_allowed = self._get_max_body_size(scope)
+
+                if length > max_allowed:
                     error_body = _build_error_response(
                         ErrorCode.PAYLOAD_TOO_LARGE,
-                        f"Request body exceeds maximum size of {MAX_REQUEST_BODY_BYTES} bytes",
+                        f"Request body exceeds maximum size of {max_allowed} bytes",
                     )
 
-                    # Send error response
                     await send(
                         {
                             "type": "http.response.start",
@@ -130,8 +124,6 @@ class BodySizeLimitMiddleware:
                         }
                     )
 
-                    import json
-
                     await send(
                         {
                             "type": "http.response.body",
@@ -140,9 +132,28 @@ class BodySizeLimitMiddleware:
                     )
                     return
             except (ValueError, UnicodeDecodeError):
-                pass  # Invalid Content-Length, let it pass and fail later if needed
+                pass
 
         await self.app(scope, receive, send)
+
+    def _get_max_body_size(self, scope: Scope) -> int:
+        """Return max body size based on route."""
+        path = scope.get("path", "")
+        method = scope.get("method", "")
+
+        if method == "POST" and path == INGESTION_STAGE_PATH:
+            settings = getattr(scope.get("app"), "state", None)
+            if settings is not None:
+                settings = getattr(settings, "settings", None)
+
+            if settings is not None:
+                ingestion_max_mb = getattr(settings, "INGESTION_MAX_FILE_SIZE_MB", 10)
+            else:
+                ingestion_max_mb = 10
+
+            return (ingestion_max_mb * 1024 * 1024) + MAX_REQUEST_BODY_BYTES
+
+        return MAX_REQUEST_BODY_BYTES
 
 
 class SecurityHeadersMiddleware:
@@ -164,12 +175,10 @@ class SecurityHeadersMiddleware:
             if message["type"] == "http.response.start":
                 headers_list = list(message.get("headers", []))
 
-                # Always add these headers
                 headers_list.append((b"x-content-type-options", b"nosniff"))
                 headers_list.append((b"x-frame-options", b"DENY"))
                 headers_list.append((b"referrer-policy", b"no-referrer"))
 
-                # Add HSTS only in production
                 if self.app_env == "production":
                     headers_list.append(
                         (b"strict-transport-security", b"max-age=31536000; includeSubDomains")

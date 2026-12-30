@@ -41,6 +41,12 @@ yarn-error.log*
 backend/chroma_data/
 **/chroma_data/
 
+# Ingestion staging directories
+staging/
+test_staging/
+**/staging/
+**/test_staging/
+
 # Local model caches
 .cache/
 models_cache/

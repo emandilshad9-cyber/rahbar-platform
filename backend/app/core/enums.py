@@ -67,3 +67,47 @@ class AuditStatus(StrEnum):
     PENDING = "PENDING"
     VERIFIED_COMPLIANT = "VERIFIED_COMPLIANT"
     NEEDS_REFINEMENT = "NEEDS_REFINEMENT"
+
+
+class SourceType(StrEnum):
+    """Type of ingested document source."""
+
+    SHARIAH_KB = "SHARIAH_KB"
+    POLICY_DOC = "POLICY_DOC"
+    CSV_DATASET = "CSV_DATASET"
+    OTHER = "OTHER"
+
+
+class IngestionMode(StrEnum):
+    """Mode for committing a staged document."""
+
+    REPLACE = "REPLACE"
+    MERGE = "MERGE"
+
+
+class DocumentStatus(StrEnum):
+    """Status of an admin document in the ingestion pipeline."""
+
+    STAGED = "STAGED"
+    ACTIVE = "ACTIVE"
+    SUPERSEDED = "SUPERSEDED"
+    ROLLED_BACK = "ROLLED_BACK"
+    FAILED = "FAILED"
+
+
+class IngestionAction(StrEnum):
+    """Action type for ingestion audit logs."""
+
+    STAGE = "STAGE"
+    VALIDATE = "VALIDATE"
+    COMMIT_REPLACE = "COMMIT_REPLACE"
+    COMMIT_MERGE = "COMMIT_MERGE"
+    ROLLBACK = "ROLLBACK"
+    DELETE_STAGED = "DELETE_STAGED"
+
+
+class IngestionLogStatus(StrEnum):
+    """Status of an ingestion log entry."""
+
+    SUCCESS = "SUCCESS"
+    ERROR = "ERROR"
