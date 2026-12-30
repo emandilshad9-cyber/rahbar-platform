@@ -89,7 +89,9 @@ def split_text_into_chunks(
 
 def _sanitize_filename(filename: str) -> str:
     """Sanitize filename by stripping directory components and validating."""
-    safe_name = Path(filename).name
+    # Normalize backslashes to forward slashes for cross-platform compatibility
+    # (on Linux, Path("C:\\Windows\\file.txt").name does not strip backslash dirs)
+    safe_name = Path(filename.replace("\\", "/")).name
 
     if not safe_name or safe_name in (".", ".."):
         raise AppError(
