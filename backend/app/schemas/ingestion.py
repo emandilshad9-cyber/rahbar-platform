@@ -171,7 +171,7 @@ class IngestionLogResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    document_id: uuid.UUID
+    document_id: uuid.UUID | None = None
     action: IngestionAction
     actor_user_id: uuid.UUID | None = None
     status: IngestionLogStatus
