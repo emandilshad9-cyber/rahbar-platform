@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.enums import (
@@ -235,11 +235,23 @@ def list_ingestion_logs(
     page: int = 1,
     page_size: int = 50,
 ) -> tuple[list[IngestionLog], int]:
-    """List ingestion logs with optional filtering."""
+    """List ingestion logs with optional filtering.
+
+    When filtering by document_id, also matches logs where the document was
+    deleted (document_id is NULL but summary_json["document_id"] matches).
+    This ensures DELETE_STAGED logs remain queryable after document deletion.
+    """
     stmt = select(IngestionLog)
 
     if document_id is not None:
-        stmt = stmt.where(IngestionLog.document_id == document_id)
+        # Match either the FK column or the preserved document_id in summary_json
+        # (the latter is set for DELETE_STAGED logs before the FK becomes NULL)
+        stmt = stmt.where(
+            or_(
+                IngestionLog.document_id == document_id,
+                IngestionLog.summary_json["document_id"].astext == str(document_id),
+            )
+        )
 
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total = session.execute(count_stmt).scalar_one()

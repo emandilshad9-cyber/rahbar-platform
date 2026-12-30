@@ -273,6 +273,8 @@ class TestDeleteStagedDocument:
         assert created_log["action"] == IngestionAction.DELETE_STAGED
 
         summary = created_log["summary_json"]
+        # document_id is preserved so logs remain queryable after FK becomes NULL
+        assert summary["document_id"] == str(doc_id)
         assert summary["title"] == "Test Document"
         assert summary["filename"] == "test.txt"
         assert summary["source_type"] == "SHARIAH_KB"
