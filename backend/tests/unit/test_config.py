@@ -434,6 +434,9 @@ def test_settings_field_set_equals_expected():
         "GOLD_PRICE_TTL_SECONDS",
         "RATE_LIMIT_CHAT_PER_MINUTE",
         "RATE_LIMIT_CHAT_PER_DAY",
+        "INGESTION_MAX_FILE_SIZE_MB",
+        "INGESTION_ALLOWED_EXTENSIONS",
+        "INGESTION_STAGING_DIR",
     }
 
     actual_fields = set(Settings.model_fields.keys())

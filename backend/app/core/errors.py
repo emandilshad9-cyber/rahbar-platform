@@ -18,9 +18,8 @@ logger = logging.getLogger(__name__)
 
 
 class ErrorCode(StrEnum):
-    """Standard error codes as per Whitepaper §7.1."""
+    """Standard error codes as per Whitepaper section 7.1."""
 
-    # 400-level client errors
     VALIDATION_ERROR = "VALIDATION_ERROR"
     UNAUTHENTICATED = "UNAUTHENTICATED"
     FORBIDDEN = "FORBIDDEN"
@@ -29,16 +28,14 @@ class ErrorCode(StrEnum):
     PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE"
     PROFILE_REQUIRED = "PROFILE_REQUIRED"
     RATE_LIMITED = "RATE_LIMITED"
+    CONFLICT = "CONFLICT"
 
-    # 500-level server errors
     INTERNAL_ERROR = "INTERNAL_ERROR"
     PRICE_UNAVAILABLE = "PRICE_UNAVAILABLE"
 
-    # Service availability
     SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE"
 
 
-# Fixed generic messages per error code
 ERROR_MESSAGES = {
     ErrorCode.VALIDATION_ERROR: "The request data is invalid or incomplete",
     ErrorCode.UNAUTHENTICATED: "Authentication is required",
@@ -48,6 +45,7 @@ ERROR_MESSAGES = {
     ErrorCode.PAYLOAD_TOO_LARGE: "The request body is too large",
     ErrorCode.PROFILE_REQUIRED: "A financial profile is required to access this resource",
     ErrorCode.RATE_LIMITED: "Too many requests. Please try again later",
+    ErrorCode.CONFLICT: "The request conflicts with the current state of the resource",
     ErrorCode.INTERNAL_ERROR: "An internal error occurred. Please try again later",
     ErrorCode.PRICE_UNAVAILABLE: "Price data is temporarily unavailable",
     ErrorCode.SERVICE_UNAVAILABLE: "The service is temporarily unavailable",
@@ -126,12 +124,10 @@ async def validation_error_handler(
     """Handle Pydantic validation errors."""
     details = []
     for error in exc.errors():
-        # Get field path from location
         field_path = ".".join(str(loc) for loc in error["loc"] if loc != "body")
         if not field_path:
             field_path = "body"
 
-        # Use error message without echoing input values
         details.append(ErrorDetail(field=field_path, issue=error["msg"]))
 
     response_body = _build_error_response(
@@ -153,18 +149,17 @@ async def http_exception_handler(
     exc: StarletteHTTPException,
 ) -> JSONResponse:
     """Handle Starlette HTTP exceptions."""
-    # Map status codes to error codes
     code_map = {
         status.HTTP_401_UNAUTHORIZED: ErrorCode.UNAUTHENTICATED,
         status.HTTP_403_FORBIDDEN: ErrorCode.FORBIDDEN,
         status.HTTP_404_NOT_FOUND: ErrorCode.NOT_FOUND,
         status.HTTP_405_METHOD_NOT_ALLOWED: ErrorCode.METHOD_NOT_ALLOWED,
+        status.HTTP_409_CONFLICT: ErrorCode.CONFLICT,
         status.HTTP_413_CONTENT_TOO_LARGE: ErrorCode.PAYLOAD_TOO_LARGE,
         status.HTTP_429_TOO_MANY_REQUESTS: ErrorCode.RATE_LIMITED,
         status.HTTP_503_SERVICE_UNAVAILABLE: ErrorCode.SERVICE_UNAVAILABLE,
     }
 
-    # Determine error code
     if exc.status_code in code_map:
         error_code = code_map[exc.status_code]
     elif 400 <= exc.status_code < 500:
@@ -175,7 +170,6 @@ async def http_exception_handler(
     response_body = _build_error_response(error_code, ERROR_MESSAGES[error_code])
     headers = {"X-Request-ID": request_id_var.get() or ""}
 
-    # Copy all headers from the exception
     if hasattr(exc, "headers") and exc.headers:
         for key, value in exc.headers.items():
             headers[key] = value
@@ -189,7 +183,6 @@ async def http_exception_handler(
 
 async def generic_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Handle unhandled exceptions."""
-    # Log the full exception server-side
     logger.exception("Unhandled exception", extra={"path": request.url.path})
 
     response_body = _build_error_response(
