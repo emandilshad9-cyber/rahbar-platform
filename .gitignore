@@ -57,3 +57,8 @@ pgdata/
 # Build output
 dist/
 build/
+
+# Local data-sourcing venv and raw large property dump
+.venv-data/
+data-pipeline/raw/property/property_data.csv
+

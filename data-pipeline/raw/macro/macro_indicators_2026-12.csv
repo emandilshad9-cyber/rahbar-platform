@@ -1,0 +1,5 @@
+﻿indicator,value,unit,period,source_name,source_url
+sbp_policy_rate,12.0,percent,2026-12-14,State Bank of Pakistan,https://www.sbp.org.pk/assets/documents/press-release/PR-14-December-2026.pdf
+cpi_national_yoy,9.74,percent,2026-11,Pakistan Bureau of Statistics,https://www.pbs.gov.pk/wp-content/uploads/2020/07/Press-Release-November-2026.pdf
+cpi_national_mom,0.52,percent,2026-11,Pakistan Bureau of Statistics,https://www.pbs.gov.pk/wp-content/uploads/2020/07/Press-Release-November-2026.pdf
+cpi_fy27_avg_jul_nov,9.99,percent,2026-07_to_2026-11,Pakistan Bureau of Statistics,https://www.pbs.gov.pk/wp-content/uploads/2020/07/Press-Release-November-2026.pdf
