@@ -589,6 +589,7 @@ def delete_staged_document(
         )
 
     audit_summary = {
+        "document_id": str(doc.id),
         "title": doc.title,
         "filename": doc.filename,
         "source_type": doc.source_type.value,
