@@ -1,0 +1,42 @@
+[
+  {
+    "title": "SBP Policy Rate",
+    "summary": "SBP Policy Rate at 12.0 percent for period 2026-12-14",
+    "source_name": "State Bank of Pakistan",
+    "source_url": "https://www.sbp.org.pk/assets/documents/press-release/PR-14-December-2026.pdf",
+    "risk_level": "ELEVATED_VOLATILITY",
+    "effective_date": "2026-12-14",
+    "expiry_date": "2027-03-14",
+    "status": "STAGED"
+  },
+  {
+    "title": "CPI National YOY",
+    "summary": "CPI National YOY at 9.74 percent for period 2026-11",
+    "source_name": "Pakistan Bureau of Statistics",
+    "source_url": "https://www.pbs.gov.pk/wp-content/uploads/2020/07/Press-Release-November-2026.pdf",
+    "risk_level": "STABLE",
+    "effective_date": "2026-11-01",
+    "expiry_date": "2027-01-30",
+    "status": "STAGED"
+  },
+  {
+    "title": "CPI National MOM",
+    "summary": "CPI National MOM at 0.52 percent for period 2026-11",
+    "source_name": "Pakistan Bureau of Statistics",
+    "source_url": "https://www.pbs.gov.pk/wp-content/uploads/2020/07/Press-Release-November-2026.pdf",
+    "risk_level": "STABLE",
+    "effective_date": "2026-11-01",
+    "expiry_date": "2027-01-30",
+    "status": "STAGED"
+  },
+  {
+    "title": "CPI FY27 AVG JUL NOV",
+    "summary": "CPI FY27 AVG JUL NOV at 9.99 percent for period 2026-07_to_2026-11",
+    "source_name": "Pakistan Bureau of Statistics",
+    "source_url": "https://www.pbs.gov.pk/wp-content/uploads/2020/07/Press-Release-November-2026.pdf",
+    "risk_level": "STABLE",
+    "effective_date": "2026-07-01",
+    "expiry_date": "2027-02-28",
+    "status": "STAGED"
+  }
+]
