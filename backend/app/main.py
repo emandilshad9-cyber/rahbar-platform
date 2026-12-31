@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1.routers import (
+    admin_audit,
     admin_ingestion,
     admin_system,
     auth,
@@ -64,7 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app_logging.configure_logging(settings.LOG_LEVEL)
 
     app = FastAPI(
-        title="Rāhbar API",
+        title="Rahbar API",
         description="AI-powered Shariah-compliant investment advisory platform",
         version="0.1.0",
         lifespan=lifespan,
@@ -95,6 +96,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(market.router, prefix="/api/v1")
     app.include_router(portfolio.router, prefix="/api/v1")
     app.include_router(chat.router, prefix="/api/v1")
+    app.include_router(admin_audit.router, prefix="/api/v1")
     app.include_router(admin_ingestion.router, prefix="/api/v1")
     app.include_router(admin_system.router, prefix="/api/v1")
 
