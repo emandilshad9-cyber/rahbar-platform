@@ -17,6 +17,7 @@ from app.api.v1.routers import (
     auth,
     chat,
     health,
+    macro,
     market,
     portfolio,
     profile,
@@ -65,7 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app_logging.configure_logging(settings.LOG_LEVEL)
 
     app = FastAPI(
-        title="Rahbar API",
+        title="Rāhbar API",
         description="AI-powered Shariah-compliant investment advisory platform",
         version="0.1.0",
         lifespan=lifespan,
@@ -96,9 +97,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(market.router, prefix="/api/v1")
     app.include_router(portfolio.router, prefix="/api/v1")
     app.include_router(chat.router, prefix="/api/v1")
+    app.include_router(macro.public_router, prefix="/api/v1")
     app.include_router(admin_audit.router, prefix="/api/v1")
     app.include_router(admin_ingestion.router, prefix="/api/v1")
     app.include_router(admin_system.router, prefix="/api/v1")
+    app.include_router(macro.admin_router, prefix="/api/v1")
 
     return app
 

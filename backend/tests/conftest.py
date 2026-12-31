@@ -154,6 +154,15 @@ def db_session() -> Generator[Session, None, None]:
 
 
 @pytest.fixture
+def clean_gold_history(db_session):
+    from sqlalchemy import text
+
+    db_session.execute(text("DELETE FROM gold_price_history"))
+    db_session.flush()
+    return db_session
+
+
+@pytest.fixture
 def initialized_db(settings_factory):
     """Initialize database module state for tests that use get_db."""
     from app.core import database

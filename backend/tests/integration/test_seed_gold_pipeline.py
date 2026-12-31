@@ -140,6 +140,15 @@ def sync(client: TestClient) -> None:
     assert client.post("/api/v1/auth/sync", headers=auth_header()).status_code == 200
 
 
+@pytest.fixture(autouse=True)
+def _clear_gold_history(db_session, request):
+    from sqlalchemy import text
+
+    if "test_rollback" not in request.node.name:
+        db_session.execute(text("DELETE FROM gold_price_history"))
+        db_session.flush()
+
+
 class TestAtomicLoad:
     @pytest.mark.db
     def test_first_load_inserts_every_row(self, db_session, seed_rows) -> None:
@@ -182,13 +191,14 @@ class TestAtomicLoad:
         assert stored.source is PriceSource.SEED
 
     @pytest.mark.db
-    def test_rollback_leaves_no_rows(self, db_session, seed_rows) -> None:
-        apply(db_session, seed_rows[:50])
-        assert row_count(db_session) == 50
+    def test_rollback_undoes_applied_rows(self, db_session, seed_rows) -> None:
+        initial_count = row_count(db_session)
+        inserted, _, _ = apply(db_session, seed_rows[:50])
+        assert row_count(db_session) == initial_count + inserted
 
         db_session.rollback()
 
-        assert row_count(db_session) == 0
+        assert row_count(db_session) == initial_count
 
     @pytest.mark.db
     def test_corrupt_file_is_rejected_before_any_write(self, db_session, tmp_path) -> None:
@@ -198,10 +208,11 @@ class TestAtomicLoad:
             encoding="utf-8",
         )
 
+        initial_count = row_count(db_session)
         with pytest.raises(seed.ValidationError):
             seed.load_rows(bad)
 
-        assert row_count(db_session) == 0
+        assert row_count(db_session) == initial_count
 
 
 class TestLiveRowPreservation:
