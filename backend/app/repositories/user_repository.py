@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.models.user import User
@@ -67,3 +67,9 @@ def delete(session: Session, user_id: uuid.UUID) -> bool:
     session.delete(user)
     session.flush()
     return True
+
+
+def count_all(session: Session) -> int:
+    """Count all users."""
+    stmt = select(func.count()).select_from(User)
+    return session.execute(stmt).scalar_one()
