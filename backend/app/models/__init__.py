@@ -9,6 +9,7 @@ from app.models.chat_session import ChatSession
 from app.models.financial_profile import FinancialProfile
 from app.models.gold_price_history import GoldPriceHistory
 from app.models.ingestion_log import IngestionLog
+from app.models.macro_signal import MacroSignal
 from app.models.portfolio_holding import PortfolioHolding
 from app.models.user import User
 
@@ -20,6 +21,7 @@ __all__ = [
     "FinancialProfile",
     "GoldPriceHistory",
     "IngestionLog",
+    "MacroSignal",
     "PortfolioHolding",
     "User",
 ]

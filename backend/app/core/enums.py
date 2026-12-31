@@ -111,3 +111,20 @@ class IngestionLogStatus(StrEnum):
 
     SUCCESS = "SUCCESS"
     ERROR = "ERROR"
+
+
+class MacroRiskLevel(StrEnum):
+    """Risk level for macro economic signals."""
+
+    STABLE = "STABLE"
+    ELEVATED_VOLATILITY = "ELEVATED_VOLATILITY"
+    GEOPOLITICAL_STRESS = "GEOPOLITICAL_STRESS"
+
+
+class MacroSignalStatus(StrEnum):
+    """Status of a macro signal."""
+
+    STAGED = "STAGED"
+    ACTIVE = "ACTIVE"
+    EXPIRED = "EXPIRED"
+    ARCHIVED = "ARCHIVED"
