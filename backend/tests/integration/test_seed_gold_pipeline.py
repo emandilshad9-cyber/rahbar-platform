@@ -365,17 +365,17 @@ class TestChangeWindowsAreComputable:
 
 
 class TestHistoryEndpointCoverage:
-    """History endpoint tests anchored to seed dataset's last_date (2026-11-30).
+    """History endpoint tests anchored to seed dataset's last_date (2026-12-30).
 
-    The committed seed CSV ends on 2026-11-30. These tests anchor market_service.local_today()
+    The committed seed CSV ends on 2026-12-30. These tests anchor market_service.local_today()
     to that date so 1M, 3M, 6M, and 1Y ranges don't rot as calendar days pass.
     """
 
     @pytest.fixture(autouse=True)
     def anchor_to_seed_last_date(self, monkeypatch):
         """Anchor market_service.local_today() to the seed dataset's last date."""
-        # Seed dataset ends on 2026-11-30
-        seed_last_date = date(2026, 11, 30)
+        # Seed dataset ends on 2026-12-30
+        seed_last_date = date(2026, 12, 30)
 
         def mock_local_today(now=None):
             if now is None:
