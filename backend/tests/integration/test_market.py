@@ -108,6 +108,14 @@ def karachi_today() -> date:
     return local_today()
 
 
+@pytest.fixture(autouse=True)
+def _clear_gold_history(db_session):
+    from sqlalchemy import text
+
+    db_session.execute(text("DELETE FROM gold_price_history"))
+    db_session.flush()
+
+
 class TestMarketAuthentication:
     @pytest.mark.db
     def test_current_without_token_returns_401(self, client) -> None:

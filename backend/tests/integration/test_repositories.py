@@ -321,7 +321,7 @@ def test_gold_price_history_upsert(db_session):
 
 
 @pytest.mark.db
-def test_gold_price_history_get_latest(db_session):
+def test_gold_price_history_get_latest(db_session, clean_gold_history):
     """Test get_latest returns the most recent price."""
     gold_price_history_repository.upsert_by_date(
         db_session,
