@@ -9,6 +9,8 @@ from sqlalchemy import func, select
 
 from app.core.enums import AuditStatus, MessageSender
 from app.models.chat_message import ChatMessage
+from app.models.chat_session import ChatSession
+from app.models.user import User
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -75,3 +77,59 @@ def count_by_audit_status(session: Session, audit_status: AuditStatus) -> int:
         .where(ChatMessage.audit_status == audit_status)
     )
     return session.execute(stmt).scalar_one()
+
+
+def list_for_audit(
+    session: Session,
+    limit: int = 20,
+    offset: int = 0,
+    audit_status: AuditStatus | None = None,
+) -> tuple[list[tuple[ChatMessage, str | None]], int]:
+    """List messages for audit review with optional status filter."""
+    base_query = (
+        select(ChatMessage, User.email)
+        .join(ChatSession, ChatMessage.session_id == ChatSession.id)
+        .join(User, ChatSession.user_id == User.id)
+    )
+
+    count_query = (
+        select(func.count(ChatMessage.id))
+        .select_from(ChatMessage)
+        .join(ChatSession, ChatMessage.session_id == ChatSession.id)
+        .join(User, ChatSession.user_id == User.id)
+    )
+
+    if audit_status is not None:
+        base_query = base_query.where(ChatMessage.audit_status == audit_status)
+        count_query = count_query.where(ChatMessage.audit_status == audit_status)
+
+    data_query = (
+        base_query.order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+
+    rows = list(session.execute(data_query).all())
+    total = session.execute(count_query).scalar_one()
+
+    return rows, total
+
+
+def update_audit_status(
+    session: Session,
+    message_id: uuid.UUID,
+    audit_status: AuditStatus,
+    reviewer_notes: str | None,
+    update_notes: bool = True,
+) -> ChatMessage | None:
+    """Update the audit status and optionally reviewer notes of a message."""
+    message = session.get(ChatMessage, message_id)
+    if message is None:
+        return None
+
+    message.audit_status = audit_status
+    if update_notes:
+        message.reviewer_notes = reviewer_notes
+
+    session.flush()
+    return message
