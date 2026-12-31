@@ -10,7 +10,16 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api.v1.routers import admin_ingestion, auth, chat, health, market, portfolio, profile
+from app.api.v1.routers import (
+    admin_ingestion,
+    admin_system,
+    auth,
+    chat,
+    health,
+    market,
+    portfolio,
+    profile,
+)
 from app.core import database
 from app.core import logging as app_logging
 from app.core.config import Settings, get_settings
@@ -87,6 +96,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(portfolio.router, prefix="/api/v1")
     app.include_router(chat.router, prefix="/api/v1")
     app.include_router(admin_ingestion.router, prefix="/api/v1")
+    app.include_router(admin_system.router, prefix="/api/v1")
 
     return app
 

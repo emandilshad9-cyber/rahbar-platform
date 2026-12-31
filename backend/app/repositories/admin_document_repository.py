@@ -261,3 +261,21 @@ def list_ingestion_logs(
 
     logs = list(session.execute(stmt).scalars().all())
     return logs, total
+
+
+def count_active_by_source_type(session: Session, source_type: SourceType) -> int:
+    """Count active documents by source type."""
+    stmt = (
+        select(func.count())
+        .select_from(AdminDocument)
+        .where(AdminDocument.source_type == source_type)
+        .where(AdminDocument.is_active.is_(True))
+        .where(AdminDocument.status == DocumentStatus.ACTIVE)
+    )
+    return session.execute(stmt).scalar_one()
+
+
+def count_by_status(session: Session, status: DocumentStatus) -> int:
+    """Count documents by status."""
+    stmt = select(func.count()).select_from(AdminDocument).where(AdminDocument.status == status)
+    return session.execute(stmt).scalar_one()

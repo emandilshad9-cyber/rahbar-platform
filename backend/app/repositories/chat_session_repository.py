@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.models.chat_session import ChatSession
 
@@ -63,3 +63,9 @@ def touch(session: Session, session_id: uuid.UUID, user_id: uuid.UUID) -> bool:
     chat_session.updated_at = datetime.now(tz=UTC)
     session.flush()
     return True
+
+
+def count_all(session: Session) -> int:
+    """Count all chat sessions."""
+    stmt = select(func.count()).select_from(ChatSession)
+    return session.execute(stmt).scalar_one()

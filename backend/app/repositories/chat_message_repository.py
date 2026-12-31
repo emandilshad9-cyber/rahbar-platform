@@ -5,9 +5,9 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
-from app.core.enums import MessageSender
+from app.core.enums import AuditStatus, MessageSender
 from app.models.chat_message import ChatMessage
 
 if TYPE_CHECKING:
@@ -59,3 +59,19 @@ def list_last(session: Session, session_id: uuid.UUID, n: int) -> list[ChatMessa
     )
     messages = list(session.scalars(stmt))
     return list(reversed(messages))
+
+
+def count_all(session: Session) -> int:
+    """Count all chat messages."""
+    stmt = select(func.count()).select_from(ChatMessage)
+    return session.execute(stmt).scalar_one()
+
+
+def count_by_audit_status(session: Session, audit_status: AuditStatus) -> int:
+    """Count chat messages by audit status."""
+    stmt = (
+        select(func.count())
+        .select_from(ChatMessage)
+        .where(ChatMessage.audit_status == audit_status)
+    )
+    return session.execute(stmt).scalar_one()
