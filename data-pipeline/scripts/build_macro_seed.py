@@ -46,9 +46,7 @@ def parse_period_to_dates(period: str) -> tuple[date, date]:
         if len(start_parts) == 2:
             effective = date(int(start_parts[0]), int(start_parts[1]), 1)
         else:
-            effective = date(
-                int(start_parts[0]), int(start_parts[1]), int(start_parts[2])
-            )
+            effective = date(int(start_parts[0]), int(start_parts[1]), int(start_parts[2]))
         if len(end_parts) == 2:
             year = int(end_parts[0])
             month = int(end_parts[1])
@@ -155,9 +153,7 @@ def write_json_and_checksum(signals: list[dict]) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Build macro signals seed from CSV indicators"
-    )
+    parser = argparse.ArgumentParser(description="Build macro signals seed from CSV indicators")
     parser.add_argument(
         "--input-dir",
         type=Path,
@@ -176,12 +172,8 @@ def main() -> None:
     sys.stdout.write("\nMapping rule used:\n")
     sys.stdout.write("  - title: indicator name to Title Case (acronyms uppercase)\n")
     sys.stdout.write("  - summary: '{title} at {value} {unit} for period {period}'\n")
-    sys.stdout.write(
-        "  - risk_level: sbp_policy_rate->ELEVATED_VOLATILITY, cpi_*->STABLE\n"
-    )
-    sys.stdout.write(
-        "  - effective_date: parsed from period (first date or month start)\n"
-    )
+    sys.stdout.write("  - risk_level: sbp_policy_rate->ELEVATED_VOLATILITY, cpi_*->STABLE\n")
+    sys.stdout.write("  - effective_date: parsed from period (first date or month start)\n")
     sys.stdout.write("  - expiry_date: effective_date + 90 days (minimum)\n")
     sys.stdout.write("  - status: always STAGED\n")
 
